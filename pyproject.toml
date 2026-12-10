@@ -3,7 +3,7 @@ requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
 [project]
-name = "easy_plots"
+name = "folioplots"
 version = "0.1.0"
 description = "Biblioteca editorial simples, consistente e em alta resolucao para criar graficos e boards lindos em Python."
 readme = "README.md"
@@ -58,11 +58,11 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["easy_plots"]
+packages = ["folioplots"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/easy_plots",
+    "/folioplots",
     "/tests",
     "/README.md",
     "/LICENSE",

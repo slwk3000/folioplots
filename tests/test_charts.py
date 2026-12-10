@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from easy_plots import EasyPlots
-from easy_plots.core import _RoundedBar
+from folioplots import FolioPlots
+from folioplots.core import _RoundedBar
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def sample_df():
 
 
 def test_bar_all_modes_rounded_and_return_contract(sample_df):
-    ep = EasyPlots(pt_br=True)
+    ep = FolioPlots(pt_br=True)
 
     for mode in ["arrays", "arrays_rounded", "kw_arrays", "series", "df_count", "df_count_hue", "df_bi_v", "df_bi_h", "df_hue", "stacked", "stacked_norm_rounded"]:
         fig, ax = ep.figure()
@@ -75,7 +75,7 @@ def test_bar_all_modes_rounded_and_return_contract(sample_df):
 
 
 def test_lollipop_all_modes_and_direct_legend(sample_df):
-    ep = EasyPlots(pt_br=True)
+    ep = FolioPlots(pt_br=True)
 
     fig, axes = ep.board(3, orient="h")
     assert ep.lollipop(axes[0], ["A", "B", "C"], [12, 34, 22], main="B", orient="h") is axes[0]
@@ -87,7 +87,7 @@ def test_lollipop_all_modes_and_direct_legend(sample_df):
 
 
 def test_lineplot_hierarchy_categorical_numeric_datetime_and_hue(sample_df):
-    ep = EasyPlots()
+    ep = FolioPlots()
 
     fig, axes = ep.board((2, 2))
     assert ep.lineplot(axes[0, 0], [10, 12, 18, 15, 24], area=True, label="Serie 1D") is axes[0, 0]
@@ -106,7 +106,7 @@ def test_lineplot_hierarchy_categorical_numeric_datetime_and_hue(sample_df):
 
 
 def test_scatterplot_all_modes(sample_df):
-    ep = EasyPlots()
+    ep = FolioPlots()
 
     fig, axes = ep.board((2, 2))
     assert ep.scatterplot(axes[0, 0], [1, 2, 3, 4, 5], [2, 4, 3, 7, 9], main=True, trend=True) is axes[0, 0]
@@ -117,7 +117,7 @@ def test_scatterplot_all_modes(sample_df):
 
 
 def test_hist_kde_boxplot_violinplot(sample_df):
-    ep = EasyPlots(rounded=True)
+    ep = FolioPlots(rounded=True)
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -137,7 +137,7 @@ def test_hist_kde_boxplot_violinplot(sample_df):
 
 
 def test_heatmap_donut_and_card(sample_df):
-    ep = EasyPlots(pt_br=True)
+    ep = FolioPlots(pt_br=True)
     corr = sample_df[["receita", "custo", "margem", "volume"]].corr()
 
     fig, axes = ep.board([3, 2], height_ratios=[0.42, 1.1], rounded=True)
@@ -157,7 +157,7 @@ def test_heatmap_donut_and_card(sample_df):
 
 
 def test_interval_all_modes_and_return_stats():
-    ep = EasyPlots()
+    ep = FolioPlots()
     xs = np.arange(1, 21, dtype=float)
     ys = np.array([10, 11, 12, 11, 13, 14, 29, 15, 16, 15, 17, 18, 4, 19, 20, 21, 20, 22, 23, 24], dtype=float)
     df = pd.DataFrame({"t": xs, "y": ys, "lo": ys - 4, "hi": ys + 4})
@@ -186,7 +186,7 @@ def test_interval_all_modes_and_return_stats():
 
 
 def test_helpers_grid_format_labels_limits_ticks_scale_invert_line_emphasis():
-    ep = EasyPlots(pt_br=True)
+    ep = FolioPlots(pt_br=True)
     assert ep.format(1234.5, "moeda", 2) == "R$ 1.234,5"
     assert ep.format(0.256, "pct_prop", 1) == "25,6%"
     assert ep.format(1500000, "compacto", 1) == "1,5M"

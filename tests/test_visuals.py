@@ -6,11 +6,11 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from easy_plots import EasyPlots
+from folioplots import FolioPlots
 
 
 def test_vertical_board_aligns_headers_in_same_column(tmp_path):
-    ep = EasyPlots(
+    ep = FolioPlots(
         main="#0F766E",
         second="#D97706",
         line="#CBD5E1",
@@ -43,7 +43,7 @@ def test_vertical_board_aligns_headers_in_same_column(tmp_path):
 
 
 def test_normalized_stacked_bar_caps_ticks_and_orders_legend():
-    ep = EasyPlots()
+    ep = FolioPlots()
     df = pd.DataFrame({
         "trim": ["T1", "T1", "T1", "T2", "T2", "T2"],
         "canal": ["Parceiros", "Pago", "Organico", "Parceiros", "Pago", "Organico"],
@@ -69,7 +69,7 @@ def test_executive_rounded_board_end_to_end_zero_warnings(tmp_path):
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ep = EasyPlots(rounded=True, pt_br=True)
+        ep = FolioPlots(rounded=True, pt_br=True)
         fig, axes = ep.board(
             [3, 1, 2],
             height_ratios=[0.42, 1.1, 1.0],

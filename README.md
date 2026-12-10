@@ -1,11 +1,11 @@
-# easy_plots
+# folioplots
 
 Biblioteca Python com identidade visual **editorial** embutida, hierarquia de UI/UX pré-configurada e exportação em **alta resolução (300 DPI)** para criar gráficos e boards bonitos sem precisar chamar funções de outras bibliotecas por fora.
 
 ## Instalação
 
 ```bash
-pip install easy_plots
+pip install folioplots
 ```
 
 Para desenvolvimento local:
@@ -18,22 +18,22 @@ pip install -e ".[dev]"
 
 ```python
 import pandas as pd
-from easy_plots import EasyPlots
+from folioplots import FolioPlots
 
-ep = EasyPlots(pt_br=True)
+fp = FolioPlots(pt_br=True)
 
 df = pd.DataFrame({
     "mes": ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun"],
     "vendas": [120, 145, 138, 172, 195, 230],
 })
 
-fig, ax = ep.figure()
-ep.bar(ax, df, x="mes", y="vendas", main="Jun")
-ep.legend(ax, kind="moeda", decimals=0)
-ep.line(ax, df["vendas"].mean(), label="Média")
-ep.header(ax, "Vendas mensais aceleram no 2º trimestre", "Junho bate recorde do semestre", kicker="COMERCIAL")
-ep.footer(fig, source="ERP Interno")
-ep.save(fig, "vendas.png", close=True)
+fig, ax = fp.figure()
+fp.bar(ax, df, x="mes", y="vendas", main="Jun")
+fp.legend(ax, kind="moeda", decimals=0)
+fp.line(ax, df["vendas"].mean(), label="Média")
+fp.header(ax, "Vendas mensais aceleram no 2º trimestre", "Junho bate recorde do semestre", kicker="COMERCIAL")
+fp.footer(fig, source="ERP Interno")
+fp.save(fig, "vendas.png", close=True)
 ```
 
 ## Cores, fontes e bordas arredondadas (tudo opcional)
@@ -41,7 +41,7 @@ ep.save(fig, "vendas.png", close=True)
 A classe já vem pronta com o padrão editorial embutido. Se quiser mudar alguma cor, fonte ou ativar o visual moderno com cantos arredondados (`rounded=True`), basta passar os parâmetros desejados na criação da classe — somente o que você informar é alterado:
 
 ```python
-ep = EasyPlots(
+fp = FolioPlots(
     # Cores opcionais
     main="#0F766E",       # destaque principal
     second="#D97706",     # destaque secundário
@@ -59,7 +59,7 @@ ep = EasyPlots(
     font_legend="Helvetica Neue",
     font_axis="Helvetica Neue",  # ou atalho geral `font="Arial"`
 
-    # Visual moderno arredondado (paineis + barras + cards)
+    # Visual moderno arredondado (painéis + barras + cards)
     rounded=True,
     radius=10.0,
 
@@ -72,20 +72,20 @@ ep = EasyPlots(
 
 ## `figure` (1 gráfico) vs `board` (múltiplos gráficos) vs `card` (indicador)
 
-- **`ep.figure()`**: cria 1 gráfico único (`fig, ax = ep.figure(rounded=True)`).
-- **`ep.board()`**: monta painéis com múltiplos gráficos já com **espaçamento amplo padrão** entre eles (para nunca ficarem grudados):
+- **`fp.figure()`**: cria 1 gráfico único (`fig, ax = fp.figure(rounded=True)`).
+- **`fp.board()`**: monta painéis com múltiplos gráficos já com **espaçamento amplo padrão** entre eles (para nunca ficarem grudados):
   ```python
   # 3 gráficos lado a lado (horizontal) com cantos arredondados
-  fig, axes = ep.board(3, orient="h", rounded=True, title="Panorama Horizontal")
+  fig, axes = fp.board(3, orient="h", rounded=True, title="Panorama Horizontal")
 
   # 3 gráficos empilhados (vertical)
-  fig, axes = ep.board(3, orient="v", title="Evolução Vertical")
+  fig, axes = fp.board(3, orient="v", title="Evolução Vertical")
 
   # Grade 2x2
-  fig, axes = ep.board((2, 2), title="Visão 360°")
+  fig, axes = fp.board((2, 2), title="Visão 360°")
 
   # Board executivo assimétrico: 3 cards no topo, 1 gráfico largo no meio, 2 detalhes embaixo
-  fig, axes = ep.board(
+  fig, axes = fp.board(
       [3, 1, 2],
       height_ratios=[0.42, 1.1, 1.0],
       rounded=True,
@@ -95,9 +95,9 @@ ep = EasyPlots(
   )
 
   # Mosaico nomeado
-  fig, axes = ep.board([["hero", "hero"], ["esq", "dir"]], title="Mosaico Editorial")
+  fig, axes = fp.board([["hero", "hero"], ["esq", "dir"]], title="Mosaico Editorial")
   ```
-- **`ep.card(ax, value, label=..., delta=..., subtitle=...)`**: cria um card de métrica (Big Number) para compor boards.
+- **`fp.card(ax, value, label=..., delta=..., subtitle=...)`**: cria um card de métrica (Big Number) para compor boards.
 
 ## Padrão consistente da API e Hierarquia UI/UX
 
@@ -109,7 +109,7 @@ ep = EasyPlots(
 
 ### Gráficos e elementos disponíveis
 - `bar` (simples, contagem, agrupado, `stacked=True`, `normalize=True`, `rounded=True`)
-- `lollipop` (vertical ou horizontal, compatível com `ep.legend(ax)`)
+- `lollipop` (vertical ou horizontal, compatível com `fp.legend(ax)`)
 - `lineplot` (1D, arrays, datas ou DataFrame com rótulos diretos e `area=True`)
 - `scatterplot` (highlight, `hue` categórico ou contínuo, `size`, `trend=True`)
 - `hist` (univariado, `main="max"` para bin modal, `hue`, `rounded=True`)

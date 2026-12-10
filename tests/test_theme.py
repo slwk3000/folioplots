@@ -5,11 +5,11 @@ import warnings
 import matplotlib.pyplot as plt
 import pytest
 
-from easy_plots import DEFAULT_COLORS, EasyPlots
+from folioplots import DEFAULT_COLORS, FolioPlots
 
 
 def test_default_editorial_colors_and_high_dpi():
-    ep = EasyPlots()
+    ep = FolioPlots()
     for key, hex_val in DEFAULT_COLORS.items():
         assert ep.colors[key] == hex_val
     assert ep.MAIN == DEFAULT_COLORS["main"]
@@ -29,7 +29,7 @@ def test_default_editorial_colors_and_high_dpi():
 
 
 def test_changing_single_color_does_not_alter_other_defaults():
-    ep = EasyPlots(back="#111827")
+    ep = FolioPlots(back="#111827")
     assert ep.BACK == "#111827"
     # Nenhuma outra cor deve ser alterada automaticamente
     assert ep.MAIN == DEFAULT_COLORS["main"]
@@ -45,7 +45,7 @@ def test_changing_single_color_does_not_alter_other_defaults():
 def test_custom_colors_fonts_and_rounded_option():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ep = EasyPlots(
+        ep = FolioPlots(
             main="#1D4ED8",
             second="#0F766E",
             line="#CBD5E1",
@@ -79,7 +79,7 @@ def test_custom_colors_fonts_and_rounded_option():
 def test_nonexistent_font_falls_back_silently():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ep = EasyPlots(
+        ep = FolioPlots(
             font_title="FonteInexistenteXYZ",
             font_subtitle="OutraInexistente",
             font_legend="TerceiraInexistente",
@@ -93,8 +93,8 @@ def test_nonexistent_font_falls_back_silently():
 
 
 def test_theme_isolation_between_instances():
-    ep_a = EasyPlots(back="#EEE5D3")
-    ep_b = EasyPlots(back="#14181F", text="#F1F5F9")
+    ep_a = FolioPlots(back="#EEE5D3")
+    ep_b = FolioPlots(back="#14181F", text="#F1F5F9")
 
     fig_a, ax_a = ep_a.figure()
     fig_b, ax_b = ep_b.figure()
@@ -105,10 +105,10 @@ def test_theme_isolation_between_instances():
 
 def test_invalid_parameters_raise_clear_errors():
     with pytest.raises(TypeError):
-        EasyPlots(preset="editorial")  # type: ignore[call-arg]
+        FolioPlots(preset="editorial")  # type: ignore[call-arg]
     with pytest.raises(ValueError, match="Cor invalida"):
-        EasyPlots(main="cor_invalida_xyz")
+        FolioPlots(main="cor_invalida_xyz")
     with pytest.raises(ValueError, match="dpi"):
-        EasyPlots(dpi=30)
+        FolioPlots(dpi=30)
     with pytest.raises(ValueError, match="radius"):
-        EasyPlots(radius=-2.0)
+        FolioPlots(radius=-2.0)

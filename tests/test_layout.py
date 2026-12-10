@@ -6,11 +6,11 @@ import pytest
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from easy_plots import EasyPlots
+from folioplots import FolioPlots
 
 
 def test_figure_is_single_chart_only():
-    ep = EasyPlots()
+    ep = FolioPlots()
 
     fig, ax = ep.figure()
     assert isinstance(fig, Figure)
@@ -26,7 +26,7 @@ def test_figure_is_single_chart_only():
 
 
 def test_board_all_layout_modes_and_generous_spacing():
-    ep = EasyPlots()
+    ep = FolioPlots()
 
     # Horizontal e vertical com espacamento amplo padrao
     fig_h, ax_bh = ep.board(3, orient="h", title="Horizontal")
@@ -78,7 +78,7 @@ def test_board_all_layout_modes_and_generous_spacing():
 
 
 def test_board_rounded_cards_header_footer_save_max_dpi(tmp_path):
-    ep = EasyPlots(pt_br=True, rounded=True)
+    ep = FolioPlots(pt_br=True, rounded=True)
     fig, axes = ep.board([1, 2], title="Relatorio Editorial", subtitle="Visao do trimestre", kicker="EXECUTIVO")
     ep.lineplot(axes[0], ["Jan", "Fev", "Mar", "Abr"], [10, 14, 13, 19], area=True)
     assert ep.header(axes[0], "Tendencia", "Evolucao mensal", kicker="SERIE") is axes[0]
@@ -109,7 +109,7 @@ def test_board_rounded_cards_header_footer_save_max_dpi(tmp_path):
 
 
 def test_invalid_layout_arguments():
-    ep = EasyPlots()
+    ep = FolioPlots()
     with pytest.raises(ValueError):
         ep.board(0)
     with pytest.raises(ValueError):

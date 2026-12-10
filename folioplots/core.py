@@ -1,4 +1,4 @@
-"""core.py - Classe principal EasyPlots com hierarquia visual editorial, cards e bordas arredondadas."""
+"""core.py - Classe principal FolioPlots com hierarquia visual editorial, cards e bordas arredondadas."""
 
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ class _RoundedBar(Rectangle):
         renderer.close_group("patch")
 
 
-class EasyPlots:
+class FolioPlots:
     """Biblioteca editorial em alta resolucao para criacao rapida de graficos e boards.
 
     Vem pre-configurada com paleta editorial, tipografia, espacamento amplo e hierarquia
@@ -251,7 +251,7 @@ class EasyPlots:
         self._rc_params = build_rc_params(self.colors, self.fonts, dpi=self.dpi, save_dpi=self.save_dpi)
         self.apply_theme()
 
-    def apply_theme(self) -> EasyPlots:
+    def apply_theme(self) -> FolioPlots:
         """Aplica os parametros visuais desta instancia ao matplotlib global."""
         plt.rcParams.update(self._rc_params)
         return self
@@ -1220,11 +1220,11 @@ class EasyPlots:
         """Monta boards editoriais com multiplos graficos e espacamento amplo padrao.
 
         Exemplos:
-            fig, axes = ep.board(3, orient="h", title="Visao Horizontal")
-            fig, axes = ep.board(3, orient="v", title="Visao Vertical")
-            fig, axes = ep.board((2, 2), rounded=True, title="Painel Moderno 2x2")
-            fig, axes = ep.board([3, 1, 2], height_ratios=[0.42, 1.1, 1.0], rounded=True)
-            fig, axes = ep.board([["hero", "hero"], ["esq", "dir"]], title="Mosaico")
+            fig, axes = fp.board(3, orient="h", title="Visao Horizontal")
+            fig, axes = fp.board(3, orient="v", title="Visao Vertical")
+            fig, axes = fp.board((2, 2), rounded=True, title="Painel Moderno 2x2")
+            fig, axes = fp.board([3, 1, 2], height_ratios=[0.42, 1.1, 1.0], rounded=True)
+            fig, axes = fp.board([["hero", "hero"], ["esq", "dir"]], title="Mosaico")
         """
         use_rounded = self.rounded if rounded is None else bool(rounded)
         use_radius = self.radius if radius is None else float(radius)
@@ -1377,7 +1377,7 @@ class EasyPlots:
         kind: str = "num",
         decimals: int = 2,
     ) -> Axes | str:
-        """Formata numeros do eixo (`ep.format(ax, 'y', 'moeda', 0)`) ou um numero isolado."""
+        """Formata numeros do eixo (`fp.format(ax, 'y', 'moeda', 0)`) ou um numero isolado."""
         if isinstance(target, Axes):
             f = FuncFormatter(lambda v, _: self._fmt_num(v, kind=kind, decimals=decimals))
             if axis in ("y", "both"):
