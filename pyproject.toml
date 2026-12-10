@@ -45,6 +45,11 @@ dependencies = [
     "scipy>=1.10",
 ]
 
+[project.urls]
+Homepage = "https://github.com/slwk3000/easy_plot"
+Repository = "https://github.com/slwk3000/easy_plot"
+Issues = "https://github.com/slwk3000/easy_plot/issues"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
