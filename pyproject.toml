@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "folioplots"
-version = "0.1.0"
+version = "0.1.1"
 description = "Biblioteca editorial simples, consistente e em alta resolucao para criar graficos e boards lindos em Python."
 readme = "README.md"
 license = { file = "LICENSE" }

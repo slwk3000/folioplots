@@ -167,7 +167,7 @@ class FolioPlots:
 
     Padrao consistente de retorno:
     - Criacao: `figure` -> `(fig, ax)`; `board` -> `(fig, axes)`
-    - Nivel de figura: `board_header`, `footer`, `show` -> `fig`; `save` -> `Path`; `close` -> `None`
+    - Nivel de figura (aceitam `fig` ou `ax`): `board_header`, `footer`, `show`, `close` -> `None`; `save` -> `Path`
     - Nivel de eixo: todos os graficos, cards, anotacoes e formatacoes -> `ax`
     """
 
@@ -1251,9 +1251,12 @@ class FolioPlots:
             self.board_header(fig, title=title, subtitle=subtitle, kicker=kicker, divider=divider)
         return fig, axes
 
+    def _resolve_figure(self, target: Figure | Axes) -> Figure:
+        return target.figure if isinstance(target, Axes) else target
+
     def board_header(
         self,
-        fig: Figure,
+        fig: Figure | Axes,
         title: str,
         subtitle: str = "",
         kicker: str = "",
@@ -1261,8 +1264,9 @@ class FolioPlots:
         divider: bool = True,
         pad: float = 18.0,
         titlesize: float = 20.5,
-    ) -> Figure:
-        """Adiciona cabecalho editorial geral para um board multi-painel."""
+    ) -> None:
+        """Adiciona cabecalho editorial geral para um board multi-painel (aceita `fig` ou `ax`)."""
+        target_fig = self._resolve_figure(fig)
         spec = dict(
             title=title,
             subtitle=subtitle,
@@ -1271,21 +1275,19 @@ class FolioPlots:
             pad=pad,
             titlesize=titlesize,
         )
-        fig._ep_board_header_spec = spec
-        self._draw_board_header(fig, **spec)
-        return fig
+        target_fig._ep_board_header_spec = spec
+        self._draw_board_header(target_fig, **spec)
 
-    def show(self, fig: Figure | None = None) -> Figure | None:
+    def show(self, fig: Figure | Axes | None = None) -> None:
         """Finaliza o alinhamento editorial (cards, cabecalhos e rodape) e exibe a figura."""
-        target = fig if fig is not None else (plt.gcf() if plt.get_fignums() else None)
+        target = self._resolve_figure(fig) if fig is not None else (plt.gcf() if plt.get_fignums() else None)
         if target is not None:
             self._refresh_board_chrome(target)
         plt.show()
-        return target
 
     def save(
         self,
-        fig: Figure,
+        fig: Figure | Axes,
         path: str | Path,
         *,
         dpi: int | None = None,
@@ -1293,11 +1295,12 @@ class FolioPlots:
         close: bool = False,
     ) -> Path:
         """Exporta a figura em resolucao maxima com alinhamento e margens perfeitamente ajustadas."""
+        target_fig = self._resolve_figure(fig)
         out_path = Path(path)
         if out_path.parent and str(out_path.parent) not in ("", "."):
             out_path.parent.mkdir(parents=True, exist_ok=True)
-        self._refresh_board_chrome(fig)
-        fig.savefig(
+        self._refresh_board_chrome(target_fig)
+        target_fig.savefig(
             out_path,
             dpi=int(dpi) if dpi is not None else self.save_dpi,
             bbox_inches="tight",
@@ -1306,15 +1309,15 @@ class FolioPlots:
             transparent=transparent,
         )
         if close:
-            plt.close(fig)
+            plt.close(target_fig)
         return out_path
 
-    def close(self, fig: Figure | str | None = None) -> None:
-        """Fecha uma figura especifica ou todas as figuras abertas (`fig='all'` ou `None`)."""
+    def close(self, fig: Figure | Axes | str | None = None) -> None:
+        """Fecha uma figura especifica (`fig` ou `ax`) ou todas as figuras abertas (`'all'` ou `None`)."""
         if fig is None or fig == "all":
             plt.close("all")
         else:
-            plt.close(fig)
+            plt.close(self._resolve_figure(fig))
 
     # ------------------------------------------------------------------
     # 2. Acabamento Editorial, Eixos e Formatacao (sempre retorna `ax` / `fig`)
@@ -1343,17 +1346,17 @@ class FolioPlots:
 
     def footer(
         self,
-        fig: Figure,
+        fig: Figure | Axes,
         source: str = "",
         *,
         note: str = "",
         pad: float = 18.0,
-    ) -> Figure:
-        """Rodape alinhado a esquerda real e posicionado automaticamente abaixo dos eixos/cards."""
+    ) -> None:
+        """Rodape alinhado a esquerda real abaixo dos eixos/cards (aceita `fig` ou `ax`)."""
+        target_fig = self._resolve_figure(fig)
         spec = dict(source=source, note=note, pad=pad)
-        fig._ep_footer_spec = spec
-        self._refresh_board_chrome(fig)
-        return fig
+        target_fig._ep_footer_spec = spec
+        self._refresh_board_chrome(target_fig)
 
     def grid(self, ax: Axes, axis: str | bool | None = "y") -> Axes:
         """Adiciona (ou remove com False/None) grade tracejada sutil ('y', 'x', 'both')."""

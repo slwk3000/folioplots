@@ -88,10 +88,13 @@ def test_board_rounded_cards_header_footer_save_max_dpi(tmp_path):
     ep.donut(axes[2], ["A", "B", "C"], [50, 30, 20], main="A", center_text="100%")
     ep.header(axes[2], "Composicao", "Participacao")
 
-    ret_fig = ep.footer(fig, source="Base Interna", note="Valores em mil")
-    assert ret_fig is fig
+    ret_footer = ep.footer(fig, source="Base Interna", note="Valores em mil")
+    assert ret_footer is None
+    # Tambem aceita `ax` diretamente sem duplicar retorno de Figure em notebooks
+    assert ep.footer(axes[0], source="Base Interna", note="Valores em mil") is None
+    assert ep.board_header(axes[0], "Relatorio Editorial", "Visao do trimestre", kicker="EXECUTIVO") is None
 
-    out_png = ep.save(fig, tmp_path / "subdir" / "board.png")
+    out_png = ep.save(axes[0], tmp_path / "subdir" / "board.png")
     assert out_png.exists()
     assert len(fig._ep_panel_card_artists) == 3
 

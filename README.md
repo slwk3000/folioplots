@@ -104,7 +104,7 @@ fp = FolioPlots(
 - **Leitura guiada (UI/UX)**: todos os gráficos seguem a mesma hierarquia visual — **kicker e título** (alto contraste) → **ponto de destaque `main`** (cor viva, maior espessura, tamanho e opacidade na frente) → **comparação `second`** → **contexto `base`** (discreto, menor peso visual) → **grade/eixos e rodapé** (silenciosos).
 - **Retorno padronizado**:
   - `figure()` → `(fig, ax)` | `board()` → `(fig, axes)`
-  - Nível de figura (`board_header`, `footer`, `show`) → `fig` (`save` → `Path`; `close` → `None`)
+  - Nível de figura (aceitam `fig` ou `ax`: `board_header`, `footer`, `show`, `close`) → `None` (`save` → `Path`)
   - Nível de eixo (todos os gráficos, `card`, formatações e anotações) → `ax`
 
 ### Gráficos e elementos disponíveis
