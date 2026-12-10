@@ -1,0 +1,211 @@
+"""Testes completos de todos os graficos, cards, bordas arredondadas, hierarquia UI/UX e API."""
+
+import warnings
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from easy_plots import EasyPlots
+from easy_plots.core import _RoundedBar
+
+
+@pytest.fixture
+def sample_df():
+    rng = np.random.default_rng(7)
+    n = 120
+    regioes = rng.choice(["Norte", "Sul", "Sudeste", "Nordeste"], size=n, p=[0.15, 0.25, 0.40, 0.20])
+    segmentos = rng.choice(["Enterprise", "SMB", "Startups"], size=n, p=[0.35, 0.45, 0.20])
+    meses = np.tile(["Jan", "Fev", "Mar", "Abr", "Mai", "Jun"], n // 6)
+    receita = rng.normal(120, 28, size=n) + np.where(regioes == "Sudeste", 40, 0) + np.where(segmentos == "Enterprise", 35, 0)
+    custo = receita * rng.uniform(0.45, 0.72, size=n) + rng.normal(0, 8, size=n)
+    margem = (receita - custo) / receita
+    return pd.DataFrame({
+        "mes": meses,
+        "regiao": regioes,
+        "segmento": segmentos,
+        "receita": receita,
+        "custo": custo,
+        "margem": margem,
+        "volume": rng.integers(10, 100, size=n),
+        "ano": rng.choice([2024, 2025, 2026], size=n),
+        "outlier": receita > np.percentile(receita, 90),
+    })
+
+
+def test_bar_all_modes_rounded_and_return_contract(sample_df):
+    ep = EasyPlots(pt_br=True)
+
+    for mode in ["arrays", "arrays_rounded", "kw_arrays", "series", "df_count", "df_count_hue", "df_bi_v", "df_bi_h", "df_hue", "stacked", "stacked_norm_rounded"]:
+        fig, ax = ep.figure()
+        if mode == "arrays":
+            res = ep.bar(ax, ["A", "B", "C"], [10, 25, 18], main="B", second="C")
+            assert ep.legend(ax, kind="num", decimals=1) is ax
+        elif mode == "arrays_rounded":
+            res = ep.bar(ax, ["A", "B", "C"], [10, 25, 18], main="B", second="C", rounded=True)
+            assert any(isinstance(p, _RoundedBar) for p in ax.patches)
+            assert ep.legend(ax, kind="num", decimals=0) is ax
+        elif mode == "kw_arrays":
+            res = ep.bar(ax, x=["A", "B", "C"], y=[10, -5, 18], orient="horizontal", main="C", rounded=True)
+            assert ep.legend(ax, kind="moeda", decimals=0) is ax
+        elif mode == "series":
+            res = ep.bar(ax, sample_df["regiao"], main="Sudeste")
+        elif mode == "df_count":
+            res = ep.bar(ax, sample_df, x="regiao", main="Sudeste")
+        elif mode == "df_count_hue":
+            res = ep.bar(ax, sample_df, x="regiao", hue="segmento", main="Enterprise", rounded=True)
+        elif mode == "df_bi_v":
+            res = ep.bar(ax, sample_df, x="regiao", y="receita", main="Sudeste", agg="mean")
+            ep.legend(ax, kind="compacto", decimals=1)
+        elif mode == "df_bi_h":
+            res = ep.bar(ax, sample_df, x="receita", y="regiao", main="Sudeste")
+            ep.legend(ax, kind="num", decimals=0)
+        elif mode == "df_hue":
+            res = ep.bar(ax, sample_df, x="regiao", y="receita", hue="ano", main=2026)
+        elif mode == "stacked":
+            res = ep.bar(ax, sample_df, x="regiao", y="receita", hue="segmento", stacked=True, main="Enterprise")
+            ep.legend(ax, kind="num", decimals=0)
+        elif mode == "stacked_norm_rounded":
+            res = ep.bar(ax, sample_df, x="regiao", hue="segmento", stacked=True, normalize=True, orient="h", main="Enterprise", rounded=True)
+            assert any(isinstance(p, _RoundedBar) for p in ax.patches)
+            ep.legend(ax, kind="pct", decimals=0)
+        assert res is ax
+        fig.canvas.draw()
+        ep.close(fig)
+
+
+def test_lollipop_all_modes_and_direct_legend(sample_df):
+    ep = EasyPlots(pt_br=True)
+
+    fig, axes = ep.board(3, orient="h")
+    assert ep.lollipop(axes[0], ["A", "B", "C"], [12, 34, 22], main="B", orient="h") is axes[0]
+    assert ep.legend(axes[0], kind="pct", decimals=1) is axes[0]
+    assert ep.lollipop(axes[1], sample_df, x="regiao", y="receita", main="Sudeste", orient="v") is axes[1]
+    assert ep.legend(axes[1], kind="moeda", decimals=0) is axes[1]
+    assert ep.lollipop(axes[2], sample_df["segmento"], main="Enterprise") is axes[2]
+    fig.canvas.draw()
+
+
+def test_lineplot_hierarchy_categorical_numeric_datetime_and_hue(sample_df):
+    ep = EasyPlots()
+
+    fig, axes = ep.board((2, 2))
+    assert ep.lineplot(axes[0, 0], [10, 12, 18, 15, 24], area=True, label="Serie 1D") is axes[0, 0]
+    assert ep.lineplot(axes[0, 1], x=[1, 2, 3, 4, 5], y=[5, 8, 7, 12, 15], main=False, label="Base") is axes[0, 1]
+    assert ep.lineplot(axes[1, 0], sample_df, x="mes", y="receita", hue="segmento", main="Enterprise", second="SMB", area=True) is axes[1, 0]
+    # Verifica hierarquia UI/UX de espessura de linha (main > second > base)
+    lws = sorted(ln.get_linewidth() for ln in axes[1, 0].lines)
+    assert lws[0] < lws[1] < lws[-1]
+
+    dates = pd.date_range("2026-01-01", periods=30, freq="D")
+    vals = np.linspace(100, 160, 30) + np.sin(np.arange(30) / 2.5) * 12
+    df_dt = pd.DataFrame({"data": dates, "valor": vals})
+    assert ep.lineplot(axes[1, 1], df_dt, x="data", y="valor", main=True, area=True) is axes[1, 1]
+    assert ep.interval(axes[1, 1], df_dt, x="data", y="valor", mode="rolling", center="median", label="Faixa movel") is axes[1, 1]
+    fig.canvas.draw()
+
+
+def test_scatterplot_all_modes(sample_df):
+    ep = EasyPlots()
+
+    fig, axes = ep.board((2, 2))
+    assert ep.scatterplot(axes[0, 0], [1, 2, 3, 4, 5], [2, 4, 3, 7, 9], main=True, trend=True) is axes[0, 0]
+    assert ep.scatterplot(axes[0, 1], sample_df, x="custo", y="receita", highlight="outlier", trend=True) is axes[0, 1]
+    assert ep.scatterplot(axes[1, 0], sample_df, x="custo", y="receita", hue="segmento", size="volume", main="Enterprise") is axes[1, 0]
+    assert ep.scatterplot(axes[1, 1], sample_df, x="custo", y="receita", hue="margem", size="volume", trend=True) is axes[1, 1]
+    fig.canvas.draw()
+
+
+def test_hist_kde_boxplot_violinplot(sample_df):
+    ep = EasyPlots(rounded=True)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fig, axes = ep.board((2, 4))
+        assert ep.hist(axes[0, 0], sample_df, x="receita", main="max") is axes[0, 0]
+        assert ep.hist(axes[0, 1], sample_df, x="receita", hue="ano", main=2026) is axes[0, 1]
+        assert ep.kdeplot(axes[0, 2], sample_df, x="receita", main=True) is axes[0, 2]
+        assert ep.kdeplot(axes[0, 3], sample_df, x="receita", hue="segmento", main="Enterprise") is axes[0, 3]
+        assert ep.boxplot(axes[1, 0], sample_df, x="receita", hue="segmento", main="Enterprise") is axes[1, 0]
+        assert ep.boxplot(axes[1, 1], sample_df, x="regiao", y="receita", hue="segmento", main="Enterprise") is axes[1, 1]
+        assert ep.violinplot(axes[1, 2], sample_df, x="receita", hue="segmento", main="Enterprise") is axes[1, 2]
+        assert ep.violinplot(axes[1, 3], sample_df, x="regiao", y="receita", hue="outlier", main=True) is axes[1, 3]
+        fig.canvas.draw()
+
+    bad_warns = [w for w in caught if issubclass(w.category, (FutureWarning, DeprecationWarning))]
+    assert len(bad_warns) == 0, [str(w.message) for w in bad_warns]
+
+
+def test_heatmap_donut_and_card(sample_df):
+    ep = EasyPlots(pt_br=True)
+    corr = sample_df[["receita", "custo", "margem", "volume"]].corr()
+
+    fig, axes = ep.board([3, 2], height_ratios=[0.42, 1.1], rounded=True)
+    assert ep.card(axes[0], 4250000, label="Receita Total", delta="+18,4%", subtitle="vs ano anterior", kind="compacto", decimals=1) is axes[0]
+    assert ep.card(axes[1], "34,2%", label="Margem Bruta", delta="+2,1 pp", color="second") is axes[1]
+    assert ep.card(axes[2], 1240, label="Clientes Ativos", delta="-1,8%", subtitle="churn mensal", kind="num", decimals=0) is axes[2]
+    assert ep.heatmap(axes[3], corr) is axes[3]
+    assert ep.donut(axes[4], sample_df, x="segmento", y="receita", main="Enterprise", center_text="R$ 4,2M", center_sub="Total") is axes[4]
+    fig.canvas.draw()
+
+    # Heatmap crosstab, pivot e numpy 2D array
+    fig2, axes2 = ep.board(3, orient="h")
+    assert ep.heatmap(axes2[0], sample_df, x="segmento", y="regiao") is axes2[0]
+    assert ep.heatmap(axes2[1], sample_df, x="segmento", y="regiao", values="receita", kind="moeda", decimals=0) is axes2[1]
+    assert ep.heatmap(axes2[2], np.array([[1.0, 0.5], [0.5, 1.0]])) is axes2[2]
+    fig2.canvas.draw()
+
+
+def test_interval_all_modes_and_return_stats():
+    ep = EasyPlots()
+    xs = np.arange(1, 21, dtype=float)
+    ys = np.array([10, 11, 12, 11, 13, 14, 29, 15, 16, 15, 17, 18, 4, 19, 20, 21, 20, 22, 23, 24], dtype=float)
+    df = pd.DataFrame({"t": xs, "y": ys, "lo": ys - 4, "hi": ys + 4})
+
+    for mode, extra in [
+        ("mean", {"spread": 1.5}),
+        ("median", {"spread": "mad"}),
+        ("median", {"spread": 1.2}),
+        ("quantile", {"spread": (0.15, 0.85)}),
+        ("trend", {"spread": 1.8, "highlight": "both"}),
+        ("rolling", {"window": 5, "center": "median", "highlight": "span"}),
+        ("manual", {"low": "lo", "high": "hi"}),
+    ]:
+        fig, ax = ep.figure()
+        ep.lineplot(ax, df, x="t", y="y")
+        if mode == "manual":
+            ax_ret, stats = ep.interval(ax, df, x="t", y="y", low="lo", high="hi", return_stats=True)
+        else:
+            ax_ret, stats = ep.interval(ax, df, x="t", y="y", mode=mode, label="Faixa", return_stats=True, **extra)
+        assert ax_ret is ax
+        assert set(stats.keys()) == {"above", "below", "outside", "low", "high", "center"}
+        assert len(stats["outside"]) == len(df)
+        assert ax._ep_interval_stats is stats
+        fig.canvas.draw()
+        ep.close(fig)
+
+
+def test_helpers_grid_format_labels_limits_ticks_scale_invert_line_emphasis():
+    ep = EasyPlots(pt_br=True)
+    assert ep.format(1234.5, "moeda", 2) == "R$ 1.234,5"
+    assert ep.format(0.256, "pct_prop", 1) == "25,6%"
+    assert ep.format(1500000, "compacto", 1) == "1,5M"
+    assert ep.format(2400000000, "compact", 1) == "2,4B"
+
+    fig, ax = ep.figure()
+    ep.grid(ax, "both")
+    ep.lineplot(ax, ["Jan", "Fev", "Mar", "Abr", "Mai"], [100, 140, 130, 210, 195], area=True)
+    assert ep.format(ax, "y", "moeda", 0) is ax
+    assert ep.labels(ax, x="Mês", y="Receita") is ax
+    assert ep.limits(ax, y=(0, 260)) is ax
+    assert ep.ticks(ax, x_rotation=25) is ax
+    assert ep.line(ax, 155, label="Meta", axis="y", align="right") is ax
+    assert ep.line(ax, "Abr", label="Lançamento", axis="x", color="second") is ax
+    assert ep.emphasis(ax, x=("Mar", "Mai"), label="Campanha") is ax
+    assert ep.emphasis(ax, y=(180, 220), label="Faixa alvo", color="second") is ax
+    assert ep.emphasis(ax, x="Abr", y=210, label="Pico", arrow=True) is ax
+    assert ep.emphasis(ax, x=("Jan", "Fev"), y=(90, 150), label="Início") is ax
+    assert ep.scale(ax, y="linear") is ax
+    assert ep.invert(ax, "x") is ax
+    assert ep.invert(ax, "x") is ax
+    fig.canvas.draw()
