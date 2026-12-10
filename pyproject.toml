@@ -46,9 +46,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/slwk3000/easy_plot"
-Repository = "https://github.com/slwk3000/easy_plot"
-Issues = "https://github.com/slwk3000/easy_plot/issues"
+Homepage = "https://github.com/slwk3000/folioplots"
+Repository = "https://github.com/slwk3000/folioplots"
+Issues = "https://github.com/slwk3000/folioplots/issues"
 
 [project.optional-dependencies]
 dev = [
