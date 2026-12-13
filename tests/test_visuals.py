@@ -96,3 +96,39 @@ def test_executive_rounded_board_end_to_end_zero_warnings(tmp_path):
     assert len(fig._ep_panel_card_artists) == 3
     bad = [w for w in caught if issubclass(w.category, (UserWarning, FutureWarning, DeprecationWarning))]
     assert len(bad) == 0, [str(w.message) for w in bad]
+
+
+def test_all_three_presets_save_png_and_svg_zero_warnings(tmp_path):
+    rng = np.random.default_rng(321)
+    for preset_name in ("times", "blue", "ml"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fp = FolioPlots(preset_name, pt_br=True)
+            fig, axes = fp.board(
+                [2, 2],
+                height_ratios=[0.42, 1.0],
+                title=f"Preset {preset_name}",
+                subtitle="Validação visual automatizada",
+                kicker=preset_name,
+            )
+            fp.card(axes[0], "94,8%", label="Score", delta="+4,2 pp")
+            fp.card(axes[1], 1280, label="Amostras", delta="+120", kind="num", decimals=0, color="second")
+            fp.grid(axes[2], "both")
+            fp.bar(axes[2], ["A", "B", "C", "D"], [18, 42, 29, 15], main="B", second="C")
+            fp.legend(axes[2], decimals=0)
+            fp.header(axes[2], "Comparativo", "Destaque principal e secundário", kicker="BARRAS")
+            fp.contour(
+                axes[3],
+                func=lambda X, Y: 0.3 * (X**2 + Y**2) + 0.4 * np.sin(X) * np.cos(Y),
+                path=(np.linspace(-2, 0, 8), np.linspace(1.8, 0, 8)),
+                resolution=40,
+            )
+            fp.header(axes[3], "Paisagem 2D", "Contorno com trajetória", kicker="CONTORNO")
+            fp.footer(fig, source="Suite Automatizada", right=f"Preset {preset_name}")
+            out_png = fp.save(fig, tmp_path / f"{preset_name}.png")
+            out_svg = fp.save(fig, tmp_path / f"{preset_name}.svg", close=True)
+
+        assert out_png.exists() and out_png.stat().st_size > 10_000
+        assert out_svg.exists() and out_svg.stat().st_size > 5_000
+        bad = [w for w in caught if issubclass(w.category, (UserWarning, FutureWarning, DeprecationWarning))]
+        assert len(bad) == 0, (preset_name, [str(w.message) for w in bad])

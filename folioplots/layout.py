@@ -8,6 +8,7 @@ from typing import Any, Mapping, Sequence
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec
 
@@ -33,24 +34,65 @@ def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, val))
 
 
-def _style_axis(ax: Axes, colors: Mapping[str, str], *, rounded: bool = False, radius: float = 8.0) -> Axes:
-    """Aplica o estilo base editorial em um eixo."""
-    # Em modo `rounded=True`, o fundo do eixo fica transparente para mostrar o card arredondado atras
-    ax.set_facecolor("none" if rounded else colors["back"])
-    for spine in ax.spines.values():
-        spine.set_visible(False)
+def _style_axis(
+    ax: Axes,
+    colors: Mapping[str, str],
+    *,
+    style: Mapping[str, Any] | None = None,
+    rounded: bool = False,
+    radius: float = 8.0,
+    texture: bool = True,
+) -> Axes:
+    """Aplica o estilo base do preset em um eixo (spines, ticks e transparencia de textura)."""
+    st = style or {}
+    # Em modo `rounded=True` ou com textura de folha ativa, o fundo do patch fica transparente
+    # preservando os canais RGB de `colors["back"]` para compatibilidade e sem costuras visuais.
+    if rounded:
+        ax.set_facecolor("none")
+    elif texture and st.get("paper_texture"):
+        r, g, b = to_rgb(colors["back"])
+        ax.set_facecolor((r, g, b, 0.0))
+    else:
+        ax.set_facecolor(colors["back"])
+
+    visible_spines = set(st.get("spines", ()))
+    spine_col = colors.get(str(st.get("spine_color_key", "label")), colors["label"])
+    spine_alpha = float(st.get("spine_alpha", 0.55))
+    spine_lw = float(st.get("spine_linewidth", 0.85))
+    for name, spine in ax.spines.items():
+        if name in visible_spines:
+            spine.set_visible(True)
+            spine.set_color(spine_col)
+            spine.set_alpha(spine_alpha)
+            spine.set_linewidth(spine_lw)
+        else:
+            spine.set_visible(False)
+
+    tick_len = float(st.get("tick_length", 0.0))
+    tick_w = float(st.get("tick_width", 0.75))
     ax.tick_params(
-        axis="both",
+        axis="x",
         which="major",
-        length=0,
-        pad=9,
+        length=tick_len if "bottom" in visible_spines else 0.0,
+        width=tick_w,
+        pad=7.5,
         colors=colors["label"],
-        labelsize=8.8,
+        labelsize=8.6,
+    )
+    ax.tick_params(
+        axis="y",
+        which="major",
+        length=tick_len if "left" in visible_spines else 0.0,
+        width=tick_w,
+        pad=7.5,
+        colors=colors["label"],
+        labelsize=8.6,
     )
     ax.xaxis.label.set_color(colors["label"])
     ax.yaxis.label.set_color(colors["label"])
     ax._ep_panel_rounded = bool(rounded)
     ax._ep_panel_radius = float(radius)
+    ax._ep_default_spines = tuple(visible_spines)
     return ax
 
 
@@ -117,7 +159,6 @@ def compute_layout_geometry(
 
     if wspace is None:
         if grid_ncols > 1:
-            # Em GridSpec com LCM colunas (ex: [3, 1, 2] -> 6 cols), usa o espacamento proporcional ao numero efetivo
             eff_gap_x = min(gap_x_in, total_axes_w / (grid_ncols * 1.65))
             denom_w = max(total_axes_w - eff_gap_x * (grid_ncols - 1), 0.8)
             calc_wspace = _clamp((eff_gap_x * grid_ncols) / denom_w, 0.24, 1.30)
@@ -171,8 +212,10 @@ def create_single_figure(
     dpi: int = 300,
     colors: Mapping[str, str],
     rc_params: Mapping[str, Any],
+    style: Mapping[str, Any] | None = None,
+    texture: bool = True,
 ) -> tuple[Figure, Axes]:
-    """Cria uma figura editorial unica (1 grafico)."""
+    """Cria uma figura unica estilizada conforme o preset."""
     resolved_size, margins = compute_layout_geometry(
         grid_nrows=1,
         grid_ncols=1,
@@ -195,7 +238,8 @@ def create_single_figure(
     fig.subplots_adjust(**margins)
     fig._ep_panel_cards = bool(rounded)
     fig._ep_panel_radius = float(radius)
-    _style_axis(ax, colors, rounded=rounded, radius=radius)
+    fig._ep_texture_enabled = bool(texture)
+    _style_axis(ax, colors, style=style, rounded=rounded, radius=radius, texture=texture)
     return fig, ax
 
 
@@ -217,18 +261,10 @@ def create_board(
     dpi: int = 300,
     colors: Mapping[str, str],
     rc_params: Mapping[str, Any],
+    style: Mapping[str, Any] | None = None,
+    texture: bool = True,
 ) -> tuple[Figure, Axes | np.ndarray | dict[str, Axes]]:
-    """Cria boards editoriais multi-painel com espacamento amplo e bordas arredondadas opcionais:
-
-    - Inteiro (`3`) + `orient='h'|'v'`: faixa horizontal (1x3) ou vertical (3x1)
-    - Tupla (`(2, 2)`): grade regular 2D
-    - Lista de inteiros (`[1, 2]` ou `[3, 1, 2]`):
-      - `orient='v'` (padrao para lista): cada numero define quantos paineis ha naquela linha
-      - `orient='h'`: cada numero define quantos paineis empilhados ha naquela coluna
-    - Mosaico nomeado (`[["hero", "hero"], ["esq", "dir"]]` ou `"AA\\nBC"`):
-      retorna `(fig, dict[str, Axes])`
-    """
-    # 1. Inteiro simples -> faixa horizontal ou vertical
+    """Cria boards multi-painel com espacamento amplo e bordas arredondadas opcionais."""
     if _is_int(layout):
         n_int = int(layout)
         if n_int < 1:
@@ -251,9 +287,10 @@ def create_board(
             dpi=dpi,
             colors=colors,
             rc_params=rc_params,
+            style=style,
+            texture=texture,
         )
 
-    # 2. Tupla (nrows, ncols) -> grade regular 2D
     if isinstance(layout, tuple) and len(layout) == 2 and all(_is_int(v) for v in layout):
         r, c = int(layout[0]), int(layout[1])
         if r < 1 or c < 1:
@@ -283,9 +320,10 @@ def create_board(
             dpi=dpi,
             colors=colors,
             rc_params=rc_params,
+            style=style,
+            texture=texture,
         )
 
-    # 3. Mosaico nomeado (lista 2D de strings ou string ASCII)
     if _is_mosaic_spec(layout):
         if isinstance(layout, str):
             rows_str = [line.strip() for line in layout.strip().splitlines() if line.strip()]
@@ -330,11 +368,11 @@ def create_board(
         fig.subplots_adjust(**margins)
         fig._ep_panel_cards = bool(rounded)
         fig._ep_panel_radius = float(radius)
+        fig._ep_texture_enabled = bool(texture)
         for ax in axes_dict.values():
-            _style_axis(ax, colors, rounded=rounded, radius=radius)
+            _style_axis(ax, colors, style=style, rounded=rounded, radius=radius, texture=texture)
         return fig, axes_dict
 
-    # 4. Lista de inteiros (bento editorial por linhas ou colunas)
     if isinstance(layout, Sequence) and len(layout) > 0 and all(_is_int(v) for v in layout):
         counts = [int(v) for v in layout]
         if any(c < 1 for c in counts):
@@ -392,7 +430,7 @@ def create_board(
                         )
                         if first_ax is None:
                             first_ax = ax
-                        _style_axis(ax, colors, rounded=rounded, radius=radius)
+                        _style_axis(ax, colors, style=style, rounded=rounded, radius=radius, texture=texture)
                         ax_list.append(ax)
         else:
             eff_ncols = len(counts)
@@ -445,12 +483,13 @@ def create_board(
                         )
                         if first_ax is None:
                             first_ax = ax
-                        _style_axis(ax, colors, rounded=rounded, radius=radius)
+                        _style_axis(ax, colors, style=style, rounded=rounded, radius=radius, texture=texture)
                         ax_list.append(ax)
 
         fig.patch.set_facecolor(colors["back"])
         fig._ep_panel_cards = bool(rounded)
         fig._ep_panel_radius = float(radius)
+        fig._ep_texture_enabled = bool(texture)
         if len(ax_list) == 1:
             return fig, ax_list[0]
         return fig, np.asarray(ax_list, dtype=object)
@@ -479,6 +518,8 @@ def _create_grid_board(
     dpi: int,
     colors: Mapping[str, str],
     rc_params: Mapping[str, Any],
+    style: Mapping[str, Any] | None = None,
+    texture: bool = True,
 ) -> tuple[Figure, Axes | np.ndarray]:
     resolved_size, margins = compute_layout_geometry(
         grid_nrows=nrows,
@@ -516,7 +557,8 @@ def _create_grid_board(
     fig.subplots_adjust(**margins)
     fig._ep_panel_cards = bool(rounded)
     fig._ep_panel_radius = float(radius)
+    fig._ep_texture_enabled = bool(texture)
     for ax in fig.axes:
-        _style_axis(ax, colors, rounded=rounded, radius=radius)
+        _style_axis(ax, colors, style=style, rounded=rounded, radius=radius, texture=texture)
 
     return fig, axes

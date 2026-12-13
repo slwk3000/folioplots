@@ -5,7 +5,7 @@ import warnings
 import matplotlib.pyplot as plt
 import pytest
 
-from folioplots import DEFAULT_COLORS, FolioPlots
+from folioplots import DEFAULT_COLORS, DEFAULT_PRESET, PRESETS, FolioPlots
 
 
 def test_default_editorial_colors_and_high_dpi():
@@ -103,9 +103,38 @@ def test_theme_isolation_between_instances():
     assert ax_a.get_facecolor()[:3] != ax_b.get_facecolor()[:3]
 
 
+def test_presets_times_blue_and_ml_and_overrides():
+    assert set(PRESETS.keys()) == {"times", "blue", "ml"}
+    assert DEFAULT_PRESET == "times"
+
+    for name in ("times", "blue", "ml"):
+        fp_pos = FolioPlots(name)
+        fp_kw = FolioPlots(preset=name.upper())
+        assert fp_pos.preset == name
+        assert fp_kw.preset == name
+        assert fp_pos.colors == PRESETS[name]["colors"]
+        assert fp_kw.colors == PRESETS[name]["colors"]
+
+    # Override pontual sobre preset nao altera as demais cores do preset
+    fp_blue_custom = FolioPlots("blue", second="#FFD166", texture=False)
+    assert fp_blue_custom.preset == "blue"
+    assert fp_blue_custom.SECOND == "#FFD166"
+    assert fp_blue_custom.BACK == PRESETS["blue"]["colors"]["back"]
+    assert fp_blue_custom.MAIN == PRESETS["blue"]["colors"]["main"]
+    assert fp_blue_custom.texture is False
+
+    fp_ml_custom = FolioPlots("ml", main="#FF6B6B")
+    assert fp_ml_custom.preset == "ml"
+    assert fp_ml_custom.MAIN == "#FF6B6B"
+    assert fp_ml_custom.BACK == PRESETS["ml"]["colors"]["back"]
+    assert fp_ml_custom.SECOND == PRESETS["ml"]["colors"]["second"]
+
+
 def test_invalid_parameters_raise_clear_errors():
-    with pytest.raises(TypeError):
-        FolioPlots(preset="editorial")  # type: ignore[call-arg]
+    with pytest.raises(ValueError, match="Preset invalido"):
+        FolioPlots(preset="editorial")
+    with pytest.raises(ValueError, match="Preset invalido"):
+        FolioPlots("inexistente")
     with pytest.raises(ValueError, match="Cor invalida"):
         FolioPlots(main="cor_invalida_xyz")
     with pytest.raises(ValueError, match="dpi"):

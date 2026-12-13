@@ -209,3 +209,76 @@ def test_helpers_grid_format_labels_limits_ticks_scale_invert_line_emphasis():
     assert ep.invert(ax, "x") is ax
     assert ep.invert(ax, "x") is ax
     fig.canvas.draw()
+
+
+def test_new_charts_and_upgraded_options_across_all_presets(sample_df):
+    rng = np.random.default_rng(99)
+    for preset_name in ("times", "blue", "ml"):
+        fp = FolioPlots(preset_name, pt_br=True)
+
+        # Ridgeline (dict e DataFrame)
+        fig, axes = fp.board((3, 3))
+        ridge_dict = {"A": rng.normal(0, 1, 80), "B": rng.normal(1.2, 0.8, 90), "C": rng.normal(2.1, 0.9, 70)}
+        assert fp.ridgeline(axes[0, 0], ridge_dict, main="B", show_counts=True, sort_by="median") is axes[0, 0]
+
+        # Swarmplot com threshold e size
+        df_sw = pd.DataFrame({
+            "mes": np.repeat(["Jan", "Fev", "Mar", "Abr"], 18),
+            "val": rng.normal(1.0, 0.25, 72),
+            "vol": rng.uniform(10, 80, 72),
+        })
+        assert fp.swarmplot(axes[0, 1], df_sw, x="mes", y="val", size="vol", threshold="mean") is axes[0, 1]
+
+        # Dumbbell 3 marcos
+        df_db = pd.DataFrame({"pais": ["A", "B", "C"], "2015": [10, 20, 35], "2020": [22, 30, 50], "2025": [45, 48, 62]})
+        assert fp.dumbbell(axes[0, 2], df_db, y="pais", start="2015", mid="2020", end="2025", main="A") is axes[0, 2]
+
+        # Gantt com datas
+        df_gt = pd.DataFrame({
+            "fase": ["F1", "F2", "F3"],
+            "ini": pd.to_datetime(["2026-01-01", "2026-01-20", "2026-02-15"]),
+            "fim": pd.to_datetime(["2026-02-05", "2026-03-01", "2026-03-25"]),
+            "grp": ["P", "D", "P"],
+        })
+        assert fp.gantt(axes[1, 0], df_gt, task="fase", start="ini", end="fim", group="grp", main="P") is axes[1, 0]
+
+        # Radar em eixo 2D padrao
+        assert fp.radar(
+            axes[1, 1],
+            {"Modelo A": [90, 85, 88, 92, 80], "Modelo B": [75, 82, 74, 70, 85]},
+            categories=["Acc", "Rec", "F1", "Vel", "Mem"],
+            main="Modelo A", second="Modelo B", rmax=100,
+        ) is axes[1, 1]
+
+        # Area divergente com valores positivos e negativos
+        x_t = np.linspace(0, 12, 13)
+        df_ar = pd.DataFrame({"t": x_t, "Pos": np.maximum(0, np.sin(x_t / 2) * 5 + 2), "Neg": -np.maximum(0, np.cos(x_t / 3) * 3 + 1)})
+        assert fp.area(axes[1, 2], df_ar, x="t", y=["Pos", "Neg"], main="Pos", stacked=True, hatch_negative=True) is axes[1, 2]
+
+        # Treemap proporcional
+        assert fp.treemap(axes[2, 0], ["Sim", "Não", "N/A"], [45, 35, 20], main="Sim", second="Não") is axes[2, 0]
+
+        # Contour 2D com funcao e trajetoria
+        path_pts = np.column_stack([np.linspace(-2, 0, 10), np.linspace(2, 0, 10)])
+        assert fp.contour(axes[2, 1], func=lambda X, Y: X**2 + Y**2, path=path_pts, path_label="Min") is axes[2, 1]
+
+        # Surface 3D ortografica com sombra wireframe e trajetoria
+        assert fp.surface(
+            axes[2, 2], func=lambda X, Y: np.sin(X) * np.cos(Y) + 0.2 * (X**2 + Y**2),
+            resolution=24, wireframe_shadow=(preset_name == "ml"), path=path_pts,
+        ) is axes[2, 2]
+
+        fig.canvas.draw()
+        fp.close(fig)
+
+    # Opcoes novas em bar, lineplot e scatterplot
+    fp_t = FolioPlots("times", pt_br=True)
+    fig2, axes2 = fp_t.board(3, orient="h")
+    assert fp_t.bar(axes2[0], ["A", "B", "C"], [55, 42, 30], orient="h", main="A", gradient=True) is axes2[0]
+    assert fp_t.lineplot(axes2[1], sample_df, x="mes", y="receita", hue="segmento", direct_values=True) is axes2[1]
+    assert fp_t.scatterplot(
+        axes2[2], sample_df, x="custo", y="receita", highlight="outlier",
+        ellipse=0.95, frontier="top-left", diagonal=[1.0, 1.5], show_r=True, labels="regiao",
+    ) is axes2[2]
+    fig2.canvas.draw()
+    fp_t.close(fig2)

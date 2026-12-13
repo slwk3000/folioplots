@@ -1,6 +1,6 @@
 # folioplots
 
-Biblioteca Python com identidade visual **editorial** embutida, hierarquia de UI/UX pré-configurada e exportação em **alta resolução (300 DPI)** para criar gráficos e boards bonitos sem precisar chamar funções de outras bibliotecas por fora.
+Biblioteca Python com 3 identidades visuais prontas (**`times`**, **`blue`** e **`ml`**), arquitetura limpa em 3 classes (**`figure`**, **`plots`**, **`elements`**) e exportação em **alta resolução (300 DPI)** para criar gráficos e boards editoriais, técnicos e científicos.
 
 ## Instalação
 
@@ -14,107 +14,67 @@ Para desenvolvimento local:
 pip install -e ".[dev]"
 ```
 
-## Uso rápido
+## Arquitetura simples em 3 classes (acessadas por um único objeto `fp`)
+
+Ao instanciar `fp = FolioPlots(...)`, você ganha 3 namespaces limpos e consistentes compartilhando o mesmo tema — **e** pode usar atalhos diretos em `fp` quando quiser menos digitação:
+
+- **`fp.figure`** (`FigureManager`): configurações da instância (`fp.figure.config`), figura única (`fp.figure()`), boards multi-painel (`fp.figure.board()`), cabeçalho geral (`fp.figure.header()`), `save()`, `show()`, `close()`.
+- **`fp.plots`** (`Plots`): todos os **20 gráficos**, seguindo exatamente o mesmo padrão `(ax, data=None, x=None, y=None, ..., hue=None, main=None, second=None) -> ax`.
+- **`fp.elements`** (`Elements`): todos os **13 elementos e acabamentos** (`header`, `board_header`, `footer`, `grid`, `format`, `labels`, `limits`, `ticks`, `scale`, `invert`, `legend`, `line`, `emphasis`, `interval`).
 
 ```python
 import pandas as pd
 from folioplots import FolioPlots
 
-fp = FolioPlots(pt_br=True)
+fp = FolioPlots("times", pt_br=True)  # "times" (padrão), "blue" ou "ml"
 
 df = pd.DataFrame({
     "mes": ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun"],
     "vendas": [120, 145, 138, 172, 195, 230],
 })
 
+# Estilo organizado por domínio (`figure`, `plots`, `elements`):
 fig, ax = fp.figure()
-fp.bar(ax, df, x="mes", y="vendas", main="Jun")
-fp.legend(ax, kind="moeda", decimals=0)
-fp.line(ax, df["vendas"].mean(), label="Média")
-fp.header(ax, "Vendas mensais aceleram no 2º trimestre", "Junho bate recorde do semestre", kicker="COMERCIAL")
-fp.footer(fig, source="ERP Interno")
-fp.save(fig, "vendas.png", close=True)
+fp.plots.bar(ax, df, x="mes", y="vendas", main="Jun")
+fp.elements.legend(ax, kind="moeda", decimals=0)
+fp.elements.line(ax, df["vendas"].mean(), label="Média")
+fp.elements.header(ax, "Vendas mensais aceleram no 2º trimestre", "Junho bate recorde", kicker="COMERCIAL")
+fp.elements.footer(fig, source="ERP Interno", right="FolioPlots")
+fp.figure.save(fig, "vendas.png", close=True)
+
+# Atalhos diretos (`fp.bar`, `fp.header`, `fp.board`, `fp.save`) também funcionam igualmente!
 ```
 
-## Cores, fontes e bordas arredondadas (tudo opcional)
+## Os 3 presets visuais
 
-A classe já vem pronta com o padrão editorial embutido. Se quiser mudar alguma cor, fonte ou ativar o visual moderno com cantos arredondados (`rounded=True`), basta passar os parâmetros desejados na criação da classe — somente o que você informar é alterado:
+Cada preset ajusta paleta, fontes **e** o acabamento dos elementos (spines, grades, molduras, textura de folha, hachuras, brilho de curvas, mapas de cor, cabeçalhos e cards):
+
+- **`"times"` (padrão)**: editorial de jornal em papel creme quente (`#F4EFE6`), tipografia serifada (`Georgia` / `PT Serif`), subtítulos em itálico, fio superior de jornal e contraste de tinta.
+- **`"blue"`**: papel de engenharia (*blueprint* cianotipo `#1448A8`) com grade milimetrada + moldura branca, tipografia geométrica + monoespaçada, barras hachuradas com contorno branco, marcadores ocos e cards *title-block*.
+- **`"ml"`**: inspirado em *3Blue1Brown* e *The Welch Labs Illustrated Guide to AI* — quadro negro escuro (`#12151C`), grade matemática sutil, curvas e pontos luminosos, barras translúcidas com borda brilhante e colormaps Viridis.
+
+Qualquer cor, fonte, textura (`texture=False`) ou cantos arredondados (`rounded=True`) pode ser personalizado na criação:
 
 ```python
-fp = FolioPlots(
-    # Cores opcionais
-    main="#0F766E",       # destaque principal
-    second="#D97706",     # destaque secundário
-    line="#CBD5E1",       # grades, divisores e bordas sutis
-    back="#FFFFFF",       # fundo principal
-    base="#B8B1A3",       # dados neutros / contexto
-    card="#F8FAFC",       # fundo dos cards
-    neutral="#E2E8F0",    # ponto zero do heatmap
-    text="#111827",       # títulos e números principais
-    label="#4B5563",      # subtítulos, eixos, legendas e rodapé
-
-    # Fontes opcionais (aceita string ou lista de fallback)
-    font_title="Georgia",
-    font_subtitle="Helvetica Neue",
-    font_legend="Helvetica Neue",
-    font_axis="Helvetica Neue",  # ou atalho geral `font="Arial"`
-
-    # Visual moderno arredondado (painéis + barras + cards)
-    rounded=True,
-    radius=10.0,
-
-    # Formatação e resolução máxima
-    pt_br=True,
-    dpi=300,
-    save_dpi=300,
-)
+fp = FolioPlots("ml", main="#FF6B6B", rounded=True, texture=True, pt_br=True)
 ```
 
-## `figure` (1 gráfico) vs `board` (múltiplos gráficos) vs `card` (indicador)
+## Padrão universal de entradas (1D, 2D, 3D, categórico, numérico, datas, wide, long, dicts e funções)
 
-- **`fp.figure()`**: cria 1 gráfico único (`fig, ax = fp.figure(rounded=True)`).
-- **`fp.board()`**: monta painéis com múltiplos gráficos já com **espaçamento amplo padrão** entre eles (para nunca ficarem grudados):
-  ```python
-  # 3 gráficos lado a lado (horizontal) com cantos arredondados
-  fig, axes = fp.board(3, orient="h", rounded=True, title="Panorama Horizontal")
+Todos os gráficos de `fp.plots` aceitam de forma consistente:
+- **1 variável**: arrays 1D, `pd.Series`, `dict`, DataFrame com apenas `x` ou `y`.
+- **2 variáveis**: categórico + numérico (auto-vertical/horizontal), numérico + numérico (2D KDE em `kdeplot`/`contour`/`surface`), categórico + categórico (`heatmap` crosstab), datas + numérico.
+- **Múltiplas variáveis**: DataFrame *long* (`hue=`, `size=`), DataFrame *wide* (`y=["A", "B", "C"]` ou DataFrame numérico sem `x`/`y`), `dict[str, Sequence]`.
+- **2D / 3D / funções**: matrizes 2D, funções `lambda X, Y: ...` diretamente em `data=` ou `func=`, e pontos 3D `(x, y, z)` em `scatterplot`, `contour` e `surface`.
 
-  # 3 gráficos empilhados (vertical)
-  fig, axes = fp.board(3, orient="v", title="Evolução Vertical")
+### Catálogo completo (`fp.plots`)
+- **Comparação e composição**: `bar`, `lollipop`, `dumbbell`, `gantt`, `donut`, `treemap`, `radar`, `card`
+- **Evolução e relação**: `lineplot`, `area`, `scatterplot` *(2D e 3D via `z=`, com `ellipse`, `frontier`, `diagonal`, `show_r`, `labels`)*
+- **Distribuição e matrizes**: `hist` *(vertical/horizontal)*, `kdeplot` *(1D/2D)*, `boxplot`, `violinplot`, `ridgeline`, `swarmplot`, `heatmap`
+- **Ciência, ML e Engenharia**: `contour`, `surface` *(3D ortográfica com relevo, CAD `wireframe=True` e `wireframe_shadow=True`)*
 
-  # Grade 2x2
-  fig, axes = fp.board((2, 2), title="Visão 360°")
-
-  # Board executivo assimétrico: 3 cards no topo, 1 gráfico largo no meio, 2 detalhes embaixo
-  fig, axes = fp.board(
-      [3, 1, 2],
-      height_ratios=[0.42, 1.1, 1.0],
-      rounded=True,
-      title="Desempenho Comercial 2026",
-      subtitle="Indicadores consolidados do semestre",
-      kicker="RELATÓRIO EXECUTIVO",
-  )
-
-  # Mosaico nomeado
-  fig, axes = fp.board([["hero", "hero"], ["esq", "dir"]], title="Mosaico Editorial")
-  ```
-- **`fp.card(ax, value, label=..., delta=..., subtitle=...)`**: cria um card de métrica (Big Number) para compor boards.
-
-## Padrão consistente da API e Hierarquia UI/UX
-
-- **Leitura guiada (UI/UX)**: todos os gráficos seguem a mesma hierarquia visual — **kicker e título** (alto contraste) → **ponto de destaque `main`** (cor viva, maior espessura, tamanho e opacidade na frente) → **comparação `second`** → **contexto `base`** (discreto, menor peso visual) → **grade/eixos e rodapé** (silenciosos).
-- **Retorno padronizado**:
-  - `figure()` → `(fig, ax)` | `board()` → `(fig, axes)`
-  - Nível de figura (aceitam `fig` ou `ax`: `board_header`, `footer`, `show`, `close`) → `None` (`save` → `Path`)
-  - Nível de eixo (todos os gráficos, `card`, formatações e anotações) → `ax`
-
-### Gráficos e elementos disponíveis
-- `bar` (simples, contagem, agrupado, `stacked=True`, `normalize=True`, `rounded=True`)
-- `lollipop` (vertical ou horizontal, compatível com `fp.legend(ax)`)
-- `lineplot` (1D, arrays, datas ou DataFrame com rótulos diretos e `area=True`)
-- `scatterplot` (highlight, `hue` categórico ou contínuo, `size`, `trend=True`)
-- `hist` (univariado, `main="max"` para bin modal, `hue`, `rounded=True`)
-- `kdeplot`, `boxplot`, `violinplot`, `heatmap`, `donut`, `card`
-- `board_header`, `header`, `footer`, `grid`, `format`, `labels`, `limits`, `ticks`, `scale`, `invert`, `legend`, `line`, `emphasis`, `interval`, `show`, `save`, `close`
+### Acabamento e leitura guiada (`fp.elements`)
+- `header`, `board_header`, `footer`, `grid`, `format`, `labels`, `limits`, `ticks`, `scale`, `invert`, `legend`, `line`, `emphasis`, `interval`
 
 ## Publicação no PyPI
 
