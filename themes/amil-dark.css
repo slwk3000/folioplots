@@ -1,0 +1,571 @@
+/* ==========================================================================
+   FolioPlots — Tema CSS Corporativo: AMIL DARK (Azul Marinho #0F0D59)
+   Alinhado 100% ao preset Python `FolioPlots("amil-dark")` e slides escuros Amil
+   Compativel com: jupyter nbconvert --to html --no-input, webpdf, Pandoc e Print PDF
+   ========================================================================== */
+
+:root {
+  --amil-main: #00ADFF;      /* Ciano vibrante Amil (destaque principal sobre marinho) */
+  --amil-second: #7A5CFF;    /* Indigo eletrico luminoso Amil */
+  --amil-navy: #0F0D59;      /* Azul marinho profundo oficial Amil (fundo) */
+  --amil-card: #1B1968;      /* Superficie elevada de cards (Slide 30) */
+  --amil-line: #2E2C86;      /* Bordas finas, grades e divisorias escuras */
+  --amil-text: #FFFFFF;      /* Titulos e destaques em branco puro */
+  --amil-body: #E6EDFF;      /* Texto corrido legivel sobre marinho */
+  --amil-label: #CADCFC;     /* Subtitulos, legendas e rodape */
+  --amil-pos: #00D694;       /* Verde esmeralda (subida / positivo) */
+  --amil-neg: #FF5A6E;       /* Coral luminoso (queda / negativo) */
+  --amil-warn: #FFBE00;      /* Ambar (atencao) */
+
+  --amil-font-title: "Amil Typeface", "Avenir Next", "Verdana", "Arial", sans-serif;
+  --amil-font-body: "Avenir Next", "Verdana", "Arial", sans-serif;
+  --amil-font-mono: "SF Mono", Menlo, Consolas, monospace;
+
+  /* Variaveis internas do JupyterLab / nbconvert >= 6 */
+  --jp-layout-color0: #0F0D59;
+  --jp-layout-color1: #0F0D59;
+  --jp-content-font-color0: #FFFFFF;
+  --jp-content-font-color1: #E6EDFF;
+  --jp-content-font-color2: #CADCFC;
+  --jp-ui-font-family: var(--amil-font-body);
+  --jp-content-font-family: var(--amil-font-body);
+  --jp-border-color1: #2E2C86;
+  --jp-border-color2: #2E2C86;
+}
+
+/* ---------- Paginacao e Impressao (PDF em fundo marinho #0F0D59) ---------- */
+@page {
+  size: A4 portrait;
+  margin: 15mm 15mm 18mm 15mm;
+  background: #0F0D59;
+  @bottom-left {
+    content: "amil   |   Relatório Analítico";
+    font-family: "Avenir Next", "Verdana", sans-serif;
+    font-size: 7.8pt;
+    font-weight: 600;
+    color: #CADCFC;
+    border-top: 0.75pt solid #2E2C86;
+    padding-top: 5pt;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  @bottom-center {
+    content: "";
+    border-top: 0.75pt solid #2E2C86;
+    padding-top: 5pt;
+    vertical-align: top;
+  }
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font-family: "Avenir Next", "Verdana", sans-serif;
+    font-size: 7.8pt;
+    color: #CADCFC;
+    border-top: 0.75pt solid #2E2C86;
+    padding-top: 5pt;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+}
+
+@page cover {
+  margin: 0;
+  background: #0F0D59;
+  @bottom-left { content: none; }
+  @bottom-center { content: none; }
+  @bottom-right { content: none; }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--amil-navy) !important;
+  color: var(--amil-body);
+  font-family: var(--amil-font-body);
+  font-size: 10.5pt;
+  line-height: 1.58;
+}
+
+body.jp-Notebook,
+.jp-Notebook,
+main.amil-doc,
+body > .container,
+#notebook-container {
+  max-width: 980px;
+  margin: 0 auto !important;
+  padding: 28px 36px 48px 36px !important;
+  background: var(--amil-navy) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+/* Remove prompts e residuos de execucao do Jupyter no relatorio final */
+.jp-InputPrompt,
+.jp-OutputPrompt,
+.jp-Collapser,
+.prompt,
+.input_prompt,
+.output_prompt,
+.anchor-link {
+  display: none !important;
+}
+
+.jp-Cell,
+.jp-Cell-outputWrapper,
+.jp-OutputArea,
+.jp-OutputArea-child,
+.jp-OutputArea-output,
+.jp-RenderedHTMLCommon,
+.cell,
+.output_wrapper,
+.output_area {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+.jp-MarkdownCell {
+  margin-bottom: 10px !important;
+}
+
+.jp-CodeCell .jp-Cell-outputWrapper {
+  margin: 12px 0 18px 0 !important;
+}
+
+/* ---------- Tipografia e Hierarquia Amil Dark ---------- */
+
+/* TRUQUE MARKDOWN PURO: use `###### KICKER` logo acima de `#` ou `##` */
+h6,
+.jp-RenderedHTMLCommon h6,
+.amil-kicker {
+  font-family: var(--amil-font-body) !important;
+  font-size: 8.6pt !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--amil-main) !important;
+  margin: 22px 0 3px 0 !important;
+  padding: 0 !important;
+  line-height: 1.2 !important;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h6 + h1, h6 + h2, h6 + h3,
+.amil-kicker + h1, .amil-kicker + h2 {
+  margin-top: 0 !important;
+}
+
+/* H1: Titulo principal branco com barra bicolor colada (roxo luminoso + ciano) */
+h1,
+.jp-RenderedHTMLCommon h1 {
+  font-family: var(--amil-font-title) !important;
+  font-size: 22pt !important;
+  font-weight: 700 !important;
+  color: var(--amil-text) !important;
+  line-height: 1.2 !important;
+  margin: 18px 0 14px 0 !important;
+  padding-bottom: 11px !important;
+  border-bottom: 1px solid var(--amil-line) !important;
+  position: relative;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h1::after,
+.jp-RenderedHTMLCommon h1::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1.5px;
+  width: 112px;
+  height: 3.5px;
+  background: linear-gradient(90deg, var(--amil-second) 0%, var(--amil-second) 66%, var(--amil-main) 66%, var(--amil-main) 100%);
+}
+
+/* H2: Titulo de secao */
+h2,
+.jp-RenderedHTMLCommon h2 {
+  font-family: var(--amil-font-title) !important;
+  font-size: 15.5pt !important;
+  font-weight: 700 !important;
+  color: var(--amil-text) !important;
+  line-height: 1.28 !important;
+  margin: 26px 0 10px 0 !important;
+  padding-bottom: 7px !important;
+  border-bottom: 1px solid var(--amil-line) !important;
+  position: relative;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h2::after,
+.jp-RenderedHTMLCommon h2::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 66px;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--amil-second) 0%, var(--amil-second) 66%, var(--amil-main) 66%, var(--amil-main) 100%);
+}
+
+/* H3: Subsecao em ciano vibrante */
+h3,
+.jp-RenderedHTMLCommon h3 {
+  font-family: var(--amil-font-title) !important;
+  font-size: 12.2pt !important;
+  font-weight: 700 !important;
+  color: var(--amil-main) !important;
+  margin: 18px 0 6px 0 !important;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* H4: Subtitulo lavanda claro */
+h4,
+.jp-RenderedHTMLCommon h4 {
+  font-family: var(--amil-font-body) !important;
+  font-size: 10.5pt !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  color: var(--amil-label) !important;
+  margin: -4px 0 14px 0 !important;
+  line-height: 1.45 !important;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+p,
+.jp-RenderedHTMLCommon p {
+  margin: 0 0 10px 0;
+  color: var(--amil-body);
+}
+
+strong, b {
+  color: var(--amil-text);
+  font-weight: 700;
+}
+
+em, i {
+  color: var(--amil-label);
+}
+
+a {
+  color: var(--amil-main);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(0, 173, 255, 0.40);
+}
+
+ul, ol,
+.jp-RenderedHTMLCommon ul,
+.jp-RenderedHTMLCommon ol {
+  margin: 4px 0 12px 0;
+  padding-left: 22px;
+}
+
+li {
+  margin-bottom: 4px;
+}
+
+li::marker {
+  color: var(--amil-main);
+  font-weight: 700;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--amil-line);
+  margin: 22px 0;
+}
+
+/* ---------- Callout / Bloco de Destaque (Blockquote `> ...`) ---------- */
+blockquote,
+.jp-RenderedHTMLCommon blockquote {
+  margin: 14px 0 16px 0 !important;
+  padding: 12px 16px !important;
+  background: var(--amil-card) !important;
+  border: 1px solid var(--amil-line) !important;
+  border-left: 4px solid var(--amil-main) !important;
+  border-radius: 6px !important;
+  color: var(--amil-body) !important;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Badges semanticos opcionais */
+.pos {
+  color: var(--amil-pos);
+  font-weight: 700;
+}
+
+.neg {
+  color: var(--amil-neg);
+  font-weight: 700;
+}
+
+.badge-pos, .badge-neg, .badge-main {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 8.5pt;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.badge-pos { background: rgba(0, 214, 148, 0.18); color: var(--amil-pos); }
+.badge-neg { background: rgba(255, 90, 110, 0.18); color: var(--amil-neg); }
+.badge-main { background: rgba(0, 173, 255, 0.18); color: var(--amil-main); }
+
+code,
+.jp-RenderedHTMLCommon code {
+  font-family: var(--amil-font-mono);
+  font-size: 8.8pt;
+  background: var(--amil-card);
+  color: var(--amil-main);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--amil-line);
+}
+
+/* ---------- Tabelas Executivas Amil Dark (Markdown e Pandas DataFrame) ---------- */
+table,
+table.dataframe,
+.jp-RenderedHTMLCommon table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  margin: 14px 0 18px 0 !important;
+  font-size: 9pt !important;
+  border: none !important;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+table thead th,
+table.dataframe thead th,
+.jp-RenderedHTMLCommon table thead th {
+  background: var(--amil-card) !important;
+  color: var(--amil-text) !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  padding: 8px 10px !important;
+  border: none !important;
+  border-bottom: 2px solid var(--amil-main) !important;
+  font-size: 8.5pt !important;
+  letter-spacing: 0.02em;
+}
+
+table tbody td,
+table tbody th,
+table.dataframe tbody td,
+table.dataframe tbody th,
+.jp-RenderedHTMLCommon table tbody td,
+.jp-RenderedHTMLCommon table tbody th {
+  padding: 7px 10px !important;
+  border: none !important;
+  border-bottom: 1px solid var(--amil-line) !important;
+  color: var(--amil-body) !important;
+  text-align: left;
+  background: transparent !important;
+}
+
+table tbody tr:nth-child(even) td,
+table tbody tr:nth-child(even) th,
+table.dataframe tbody tr:nth-child(even) td,
+table.dataframe tbody tr:nth-child(even) th {
+  background: rgba(27, 25, 104, 0.55) !important;
+}
+
+table tbody tr:last-child td,
+table tbody tr:last-child th {
+  border-bottom: 1.5px solid var(--amil-main) !important;
+}
+
+/* ---------- Graficos e Imagens (integracao sem costura com FolioPlots amil-dark) ---------- */
+.jp-RenderedImage,
+.output_png,
+figure {
+  text-align: center;
+  margin: 12px 0 18px 0 !important;
+  padding: 0 !important;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.jp-RenderedImage img,
+.output_png img,
+.jp-RenderedHTMLCommon img,
+img {
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+  margin: 0 auto;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* ---------- Cards KPI opcionais em HTML puro ---------- */
+.amil-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  margin: 14px 0 18px 0;
+  break-inside: avoid;
+}
+
+.amil-kpi {
+  background: var(--amil-card);
+  border: 1px solid var(--amil-line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.amil-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  width: 44px;
+  height: 3.5px;
+  background: var(--amil-main);
+}
+
+.amil-kpi.second::before { background: var(--amil-second); }
+.amil-kpi.pos::before { background: var(--amil-pos); }
+.amil-kpi.neg::before { background: var(--amil-neg); }
+
+.amil-kpi .kpi-label {
+  font-size: 7.8pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amil-label);
+  margin-bottom: 4px;
+}
+
+.amil-kpi .kpi-val {
+  font-family: var(--amil-font-title);
+  font-size: 20pt;
+  font-weight: 700;
+  color: var(--amil-main);
+  line-height: 1.15;
+}
+
+.amil-kpi.second .kpi-val { color: var(--amil-second); }
+.amil-kpi.pos .kpi-val { color: var(--amil-pos); }
+.amil-kpi.neg .kpi-val { color: var(--amil-neg); }
+
+.amil-kpi .kpi-sub {
+  font-size: 8.5pt;
+  color: var(--amil-label);
+  margin-top: 4px;
+}
+
+/* ---------- Capa Executiva Opcional (`.amil-cover`) ---------- */
+.amil-cover {
+  page: cover;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 105% 50%, transparent 33%, rgba(0, 173, 255, 0.30) 33.2%, rgba(0, 173, 255, 0.30) 41%, transparent 41.2%),
+    radial-gradient(circle at 105% 50%, transparent 47%, rgba(122, 92, 255, 0.22) 47.2%, rgba(122, 92, 255, 0.22) 57%, transparent 57.2%),
+    linear-gradient(135deg, #0F0D59 0%, #1B1968 55%, #2B179E 100%);
+  color: #FFFFFF;
+  padding: 58px 48px 52px 48px;
+  border-radius: 10px;
+  margin-bottom: 26px;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  break-inside: avoid;
+}
+
+.amil-cover .amil-logo {
+  font-family: var(--amil-font-title);
+  font-size: 24pt;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #FFFFFF;
+  margin-bottom: 24px;
+}
+
+.amil-cover .amil-logo img {
+  height: 36px;
+  margin: 0;
+  display: inline-block;
+}
+
+.amil-cover .cover-title {
+  font-family: var(--amil-font-title);
+  font-size: 27pt;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #FFFFFF;
+  max-width: 78%;
+  margin: 0 0 18px 0;
+}
+
+.amil-cover .cover-rule {
+  width: 76px;
+  height: 3px;
+  background: var(--amil-main);
+  margin: 0 0 16px 0;
+}
+
+.amil-cover .cover-subtitle {
+  font-size: 11.5pt;
+  color: #CADCFC;
+  max-width: 74%;
+  margin: 0 0 10px 0;
+}
+
+.amil-cover .cover-meta {
+  font-size: 9pt;
+  font-weight: 600;
+  color: var(--amil-main);
+  margin: 0;
+}
+
+.page-break {
+  break-after: page;
+  page-break-after: always;
+}
+
+@media print {
+  body.jp-Notebook,
+  .jp-Notebook,
+  main.amil-doc,
+  body > .container,
+  #notebook-container {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .amil-cover {
+    border-radius: 0;
+    min-height: 297mm;
+    padding: 46mm 22mm 30mm 22mm;
+    margin: 0;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .jp-RenderedImage img,
+  .output_png img,
+  img {
+    max-height: 225mm !important;
+  }
+}

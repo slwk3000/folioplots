@@ -82,12 +82,16 @@ Todos os gráficos de `fp.plots` aceitam de forma consistente:
 
 ### Catálogo completo (`fp.plots`)
 - **Comparação e composição**: `bar`, `lollipop`, `dumbbell`, `gantt`, `donut`, `treemap`, `radar`, `card`
-- **Evolução e relação**: `lineplot`, `area`, `scatterplot` *(2D e 3D via `z=`, com `ellipse`, `frontier`, `diagonal`, `show_r`, `labels`)*
+- **Evolução e relação**: `lineplot`, `area`, `scatterplot` *(2D e 3D via `z=`, com `ellipse`/`ellipse_by`/`ellipse_groups`/`ellipse_style="dashed"|"soft"`, `frontier`, `diagonal`, `show_r`, `labels`)*
 - **Distribuição e matrizes**: `hist` *(vertical/horizontal)*, `kdeplot` *(1D/2D)*, `boxplot`, `violinplot`, `ridgeline`, `swarmplot`, `heatmap`
 - **Ciência, ML e Engenharia**: `contour`, `surface` *(3D ortográfica com relevo, CAD `wireframe=True` e `wireframe_shadow=True`)*
 
 ### Acabamento e leitura guiada (`fp.elements`)
 - `header`, `board_header`, `footer`, `grid`, `format`, `labels`, `limits`, `ticks`, `scale`, `invert`, `legend`, `line`, `emphasis`, `interval`
+
+### Relatórios Jupyter sem código (`themes/` e notebooks de exemplo)
+- **`themes/amil.css`** e **`themes/amil-dark.css`**: folhas de estilo corporativas alinhadas aos presets `amil` e `amil-dark` para exportar notebooks limpos via `jupyter nbconvert --to html --no-input` (ou `webpdf`), com suporte a capa opcional (`.amil-cover`), callouts (`>`), badges `.pos`/`.neg` e rodapé automático.
+- **`exemplos_amil.ipynb`** e **`guia_folioplots.ipynb`**: notebooks completos e prontos para rodar com boards e gráficos isolados.
 
 ## Publicação no PyPI
 

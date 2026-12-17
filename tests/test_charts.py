@@ -282,3 +282,119 @@ def test_new_charts_and_upgraded_options_across_all_presets(sample_df):
     ) is axes2[2]
     fig2.canvas.draw()
     fp_t.close(fig2)
+
+
+def test_scatterplot_ellipse_by_group(sample_df: pd.DataFrame) -> None:
+    """Elipses suaves (dashed padrao e soft) por categoria de hue, coluna dedicada, filtro seletivo e global."""
+    from matplotlib.patches import Ellipse
+
+    # 1. Automatico por `hue` categorico (4 regioes -> 4 imagens radiais + 4 contornos tracejados)
+    fp = FolioPlots("amil", pt_br=True)
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(
+        ax, sample_df, x="custo", y="receita", hue="regiao",
+        main="Sudeste", second="Sul", ellipse=0.90,
+    )
+    assert len(ax.images) == 4
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 4
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 2. Forcar elipse global mesmo com `hue` via `ellipse="all"` (1 imagem + 1 contorno)
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", hue="regiao", ellipse="all")
+    assert len(ax.images) == 1
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 1
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 3. Sem `hue`, passando coluna diretamente em `ellipse="segmento"` (3 grupos -> 3 imagens + legenda)
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", ellipse="segmento", main="Enterprise")
+    assert len(ax.images) == 3
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 3
+    leg = ax.get_legend()
+    assert leg is not None
+    assert len(leg.get_texts()) == 3
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 4. `ellipse_by` diferente de `hue` + nivel de confianca customizado + estilo `soft`
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(
+        ax, sample_df, x="custo", y="receita", hue="regiao",
+        ellipse=0.85, ellipse_by="segmento", ellipse_style="soft",
+    )
+    assert len(ax.images) == 3
+    # No estilo soft cada elipse tem halo sutil + contorno fino continuo (2 patches por grupo)
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 6
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 5. `pos` / `neg` + arrays diretos + grupo pequeno (< 3 pontos ignorado sem erro)
+    rng = np.random.default_rng(7)
+    xs = np.concatenate([rng.normal(0, 1, 20), rng.normal(5, 1, 20), np.array([10.0, 10.5])])
+    ys = np.concatenate([rng.normal(0, 1, 20), rng.normal(4, 1, 20), np.array([8.0, 8.2])])
+    grps = ["Subida"] * 20 + ["Queda"] * 20 + ["Mini"] * 2
+
+    fp_dark = FolioPlots("amil-dark", pt_br=True)
+    fig, ax = fp_dark.figure()
+    fp_dark.plots.scatterplot(ax, xs, ys, hue=grps, pos="Subida", neg="Queda", ellipse=True)
+    # Apenas Subida e Queda tem >= 3 pontos
+    assert len(ax.images) == 2
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 2
+    fig.canvas.draw()
+    fp_dark.figure.close(fig)
+
+    # 6. Filtrar elipse para apenas 1 grupo ou subconjunto de grupos
+    # 6a) Atalho `ellipse="Sudeste"` com `hue="regiao"`
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", hue="regiao", main="Sudeste", ellipse="Sudeste")
+    assert len(ax.images) == 1
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 1
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 6b) Atalho `ellipse=["Sudeste", "Norte"]` com `hue="regiao"` e `ellipse_style="soft"`
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(
+        ax, sample_df, x="custo", y="receita", hue="regiao",
+        pos="Sudeste", neg="Norte", ellipse=["Sudeste", "Norte"], ellipse_style="soft",
+    )
+    assert len(ax.images) == 2
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 4
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 6c) `ellipse=0.90, ellipse_groups="Sudeste"` com `hue`
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(
+        ax, sample_df, x="custo", y="receita", hue="regiao",
+        ellipse=0.90, ellipse_groups="Sudeste",
+    )
+    assert len(ax.images) == 1
+    assert len([p for p in ax.patches if isinstance(p, Ellipse)]) == 1
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 6d) Sem `hue`: `ellipse_by="regiao", ellipse_groups="Sudeste"` -> 1 elipse + legenda com 1 item
+    fig, ax = fp.figure()
+    fp.plots.scatterplot(
+        ax, sample_df, x="custo", y="receita",
+        ellipse_by="regiao", ellipse_groups="Sudeste", ellipse_style="soft",
+    )
+    assert len(ax.images) == 1
+    leg = ax.get_legend()
+    assert leg is not None and [t.get_text() for t in leg.get_texts()] == ["Sudeste"]
+    fig.canvas.draw()
+    fp.figure.close(fig)
+
+    # 7. Coluna, categoria ou estilo invalidos geram ValueError claro
+    fig, ax = fp.figure()
+    with pytest.raises(ValueError, match="nao encontrada"):
+        fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", ellipse="coluna_inexistente")
+    with pytest.raises(ValueError, match="Nenhum grupo"):
+        fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", hue="regiao", ellipse_groups="Inexistente")
+    with pytest.raises(ValueError, match="ellipse_style"):
+        fp.plots.scatterplot(ax, sample_df, x="custo", y="receita", ellipse=True, ellipse_style="desconhecido")
+    fp.figure.close(fig)

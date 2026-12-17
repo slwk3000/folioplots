@@ -1852,7 +1852,16 @@ class Plots:
         *,
         labels: str | Sequence[str] | None = None,
         highlight_mask: np.ndarray | None = None,
-        ellipse: bool | float = False,
+        ellipse: bool | float | str | Sequence[Any] = False,
+        ellipse_by: str | None = None,
+        ellipse_groups: Any = None,
+        ellipse_style: str = "dashed",
+        hue_col: str | None = None,
+        hue_cmap: Mapping[Any, str] | None = None,
+        main: Any = None,
+        second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         frontier: bool | str = False,
         diagonal: bool | Sequence[float] = False,
         show_r: bool = False,
@@ -1860,11 +1869,349 @@ class Plots:
         c = self._ctx
         if is_categorical(df_c[x]) or is_categorical(df_c[y]):
             return
-        xv = df_c[x].to_numpy(dtype=float)
-        yv = df_c[y].to_numpy(dtype=float)
+        xv = np.asarray(mdates.date2num(df_c[x].to_list()), dtype=float) if is_datetime(df_c[x]) else df_c[x].to_numpy(dtype=float)
+        yv = np.asarray(mdates.date2num(df_c[y].to_list()), dtype=float) if is_datetime(df_c[y]) else df_c[y].to_numpy(dtype=float)
         if len(xv) == 0:
             return
         bg = c._surface_bg(ax)
+        bg_r, bg_g, bg_b = to_rgb(bg)
+        is_dark_bg = (0.299 * bg_r + 0.587 * bg_g + 0.114 * bg_b) < 0.45
+        is_ml = c.style.get("line_glow", False)
+
+        # Resolve modo da elipse: desativada, global, por categoria ou subconjunto de grupos
+        ellipse_active = (
+            (ellipse is not False and ellipse is not None)
+            or (ellipse_by is not None)
+            or (ellipse_groups is not None)
+        )
+        ellipse_conf = 0.95
+        ellipse_group_col: str | None = None
+        selected_groups: list[Any] | None = None
+        force_global_ellipse = False
+
+        if ellipse_by is not None:
+            eb_str = str(ellipse_by).strip()
+            if ellipse_by in df_c.columns:
+                ellipse_group_col = ellipse_by
+            elif eb_str.lower() in ("all", "global", "total"):
+                force_global_ellipse = True
+            else:
+                raise ValueError(f"Coluna '{ellipse_by}' informada em `ellipse_by` nao encontrada nos dados.")
+
+        if isinstance(ellipse, str):
+            e_str = ellipse.strip()
+            if ellipse_by is None and e_str in df_c.columns:
+                ellipse_group_col = e_str
+            elif e_str.lower() in ("all", "global", "total"):
+                force_global_ellipse = True
+                ellipse_group_col = None
+            else:
+                cand_col = ellipse_group_col or hue_col
+                if cand_col is not None:
+                    cand_vals = list(dict.fromkeys(df_c[cand_col].dropna()))
+                    cand_strs = {str(v) for v in cand_vals}
+                    if ellipse in cand_vals or e_str in cand_strs:
+                        ellipse_group_col = cand_col
+                        selected_groups = [ellipse]
+                    else:
+                        raise ValueError(
+                            f"Elipse '{ellipse}' nao encontrada como coluna nem como categoria em '{cand_col}'. "
+                            f"Categorias disponiveis: {cand_vals}"
+                        )
+                else:
+                    raise ValueError(
+                        f"Coluna ou categoria de elipse '{ellipse}' nao encontrada nos dados. "
+                        "Use True, um nivel de confianca (ex.: 0.90), 'all', o nome de uma coluna "
+                        "ou uma categoria de `hue`/`ellipse_by`."
+                    )
+        elif isinstance(ellipse, (list, tuple, set, np.ndarray, pd.Index, pd.Series)):
+            cand_col = ellipse_group_col or hue_col
+            if cand_col is None:
+                raise ValueError(
+                    "Para passar uma lista de grupos em `ellipse`, informe tambem `hue` ou `ellipse_by`."
+                )
+            ellipse_group_col = cand_col
+            selected_groups = list(ellipse)
+        elif isinstance(ellipse, bool):
+            ellipse_conf = 0.95
+        elif ellipse is not None:
+            ellipse_conf = max(0.50, min(0.999, float(ellipse)))
+
+        if ellipse_groups is not None:
+            if isinstance(ellipse_groups, (list, tuple, set, np.ndarray, pd.Index, pd.Series)):
+                selected_groups = list(ellipse_groups)
+            else:
+                selected_groups = [ellipse_groups]
+            if ellipse_group_col is None:
+                if hue_col is not None:
+                    ellipse_group_col = hue_col
+                    force_global_ellipse = False
+                else:
+                    raise ValueError(
+                        "Para filtrar grupos com `ellipse_groups`, informe tambem `hue` ou `ellipse_by`."
+                    )
+
+        if (not force_global_ellipse) and ellipse_group_col is None and ellipse_active and hue_col is not None:
+            ellipse_group_col = hue_col
+
+        e_style = str(ellipse_style).strip().lower()
+        if e_style == "solid":
+            e_style = "soft"
+        if e_style not in ("dashed", "soft"):
+            raise ValueError(f"ellipse_style='{ellipse_style}' invalido. Use 'dashed' (padrao) ou 'soft'.")
+
+        def _fit_and_draw_ellipse(
+            pts_e: np.ndarray,
+            *,
+            fill_color: str,
+            edge_color: str,
+            fill_alpha: float,
+            edge_alpha: float,
+            edge_lw: float,
+            zorder: float,
+            halo_alpha: float = 0.0,
+            glow: bool = False,
+        ) -> tuple[float, float, float, float] | None:
+            pts_fin = pts_e[np.all(np.isfinite(pts_e), axis=1)]
+            if len(pts_fin) < 3:
+                return None
+            cov = np.cov(pts_fin, rowvar=False)
+            if cov.shape != (2, 2) or not np.all(np.isfinite(cov)):
+                return None
+            eigvals, eigvecs = np.linalg.eigh(cov)
+            ord_e = np.argsort(eigvals)[::-1]
+            eigvals = np.maximum(eigvals[ord_e], 1e-12)
+            eigvecs = eigvecs[:, ord_e]
+            chi2_val = float(-2.0 * np.log(1.0 - ellipse_conf))
+            mean_xy = np.mean(pts_fin, axis=0)
+            ang_rad = float(np.arctan2(eigvecs[1, 0], eigvecs[0, 0]))
+            ang_deg = float(np.degrees(ang_rad))
+            w_e = 2.0 * float(np.sqrt(chi2_val * eigvals[0]))
+            h_e = 2.0 * float(np.sqrt(chi2_val * eigvals[1]))
+            cx, cy = float(mean_xy[0]), float(mean_xy[1])
+            cos_a, sin_a = float(np.cos(ang_rad)), float(np.sin(ang_rad))
+            rx = 0.5 * float(np.hypot(w_e * cos_a, h_e * sin_a))
+            ry = 0.5 * float(np.hypot(w_e * sin_a, h_e * cos_a))
+
+            # Preenchimento suave em degrade radial do centro para a borda
+            can_radial = (
+                rx > 1e-12
+                and ry > 1e-12
+                and ax.get_xscale() == "linear"
+                and ax.get_yscale() == "linear"
+            )
+            if can_radial:
+                pad_g = 1.03
+                rx_g, ry_g = rx * pad_g, ry * pad_g
+                grid_n = 180
+                gx = np.linspace(cx - rx_g, cx + rx_g, grid_n)
+                gy = np.linspace(cy - ry_g, cy + ry_g, grid_n)
+                XX, YY = np.meshgrid(gx, gy)
+                dx_g, dy_g = XX - cx, YY - cy
+                u_g = (dx_g * cos_a + dy_g * sin_a) / max(w_e * 0.5, 1e-9)
+                v_g = (-dx_g * sin_a + dy_g * cos_a) / max(h_e * 0.5, 1e-9)
+                r_g = np.hypot(u_g, v_g)
+                r_col, g_col, b_col = to_rgb(fill_color)
+                rgba = np.zeros((grid_n, grid_n, 4), dtype=float)
+                rgba[:, :, 0] = r_col
+                rgba[:, :, 1] = g_col
+                rgba[:, :, 2] = b_col
+                inside = np.clip((1.0 - r_g) / 0.035, 0.0, 1.0)
+                p_exp = 1.15 if e_style == "soft" else 1.10
+                base_f = 0.24 if e_style == "soft" else 0.25
+                radial = base_f + (1.0 - base_f) * (np.clip(1.0 - r_g * r_g, 0.0, 1.0) ** p_exp)
+                rgba[:, :, 3] = fill_alpha * radial * inside
+                im = ax.imshow(
+                    rgba,
+                    extent=(cx - rx_g, cx + rx_g, cy - ry_g, cy + ry_g),
+                    origin="lower",
+                    aspect="auto",
+                    interpolation="bilinear",
+                    zorder=zorder,
+                )
+                im.sticky_edges.x[:] = []
+                im.sticky_edges.y[:] = []
+            else:
+                ax.add_patch(
+                    Ellipse(
+                        (cx, cy), w_e, h_e, angle=ang_deg,
+                        facecolor=fill_color, edgecolor="none", alpha=fill_alpha * 0.65, zorder=zorder,
+                    )
+                )
+
+            if glow:
+                ax.add_patch(
+                    Ellipse(
+                        (cx, cy), w_e, h_e, angle=ang_deg,
+                        facecolor="none", edgecolor=edge_color, linestyle="-",
+                        linewidth=edge_lw + 2.4, alpha=0.13, zorder=zorder + 0.02,
+                    )
+                )
+            elif halo_alpha > 0.0:
+                ax.add_patch(
+                    Ellipse(
+                        (cx, cy), w_e, h_e, angle=ang_deg,
+                        facecolor="none", edgecolor=edge_color, linestyle="-",
+                        linewidth=edge_lw + 1.5, alpha=halo_alpha, zorder=zorder + 0.03,
+                    )
+                )
+
+            contour_ls = "-" if e_style == "soft" else (0, (4.5, 3.5))
+            ax.add_patch(
+                Ellipse(
+                    (cx, cy), w_e, h_e, angle=ang_deg,
+                    facecolor="none", edgecolor=edge_color, linestyle=contour_ls,
+                    linewidth=edge_lw, alpha=edge_alpha, zorder=zorder + 0.06,
+                )
+            )
+            return (cx - rx, cx + rx, cy - ry, cy + ry)
+
+        if ellipse_active and len(xv) >= 3:
+            # Preserva os limites originais dos pontos antes de `imshow` recalcular margens
+            orig_xl, orig_xh = ax.get_xlim()
+            orig_yl, orig_yh = ax.get_ylim()
+            ell_bounds: list[tuple[float, float, float, float]] = []
+            if ellipse_group_col is not None:
+                all_grps = list(dict.fromkeys(df_c[ellipse_group_col].dropna()))
+                if selected_groups is not None:
+                    sel_set = set(selected_groups)
+                    sel_str = {str(v) for v in selected_groups}
+                    grps = [g for g in all_grps if g in sel_set or str(g) in sel_str]
+                    if not grps:
+                        raise ValueError(
+                            f"Nenhum grupo de {selected_groups!r} encontrado na coluna '{ellipse_group_col}'. "
+                            f"Disponiveis: {all_grps}"
+                        )
+                else:
+                    grps = all_grps
+                if hue_cmap is not None and ellipse_group_col == hue_col:
+                    e_cmap = dict(hue_cmap)
+                else:
+                    e_cmap = c._palette_map(grps, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
+                ordem_e = sorted(
+                    grps,
+                    key=lambda g: 2 if e_cmap.get(g) in (c.MAIN, c.POS, c.NEG) else (1 if e_cmap.get(g) == c.SECOND else 0),
+                )
+                drawn_groups: list[tuple[Any, str]] = []
+                for idx_g, grp in enumerate(ordem_e):
+                    g_mask = (df_c[ellipse_group_col] == grp).to_numpy(dtype=bool)
+                    pts_g = np.column_stack([xv[g_mask], yv[g_mask]])
+                    if highlight_mask is not None:
+                        sub_hl = highlight_mask[g_mask]
+                        if np.sum(~sub_hl) >= 3:
+                            pts_g = pts_g[~sub_hl]
+                    col_g = e_cmap.get(grp, c.BASE)
+                    role_g = c._color_role(col_g)
+                    if e_style == "soft":
+                        if role_g == "main":
+                            f_al = 0.24 if is_dark_bg else 0.18
+                            e_al = 0.54 if is_dark_bg else 0.44
+                            e_lw = 1.10
+                            h_al = 0.14 if is_dark_bg else 0.10
+                            edge_c = col_g
+                        elif role_g == "second":
+                            f_al = 0.18 if is_dark_bg else 0.14
+                            e_al = 0.46 if is_dark_bg else 0.38
+                            e_lw = 1.00
+                            h_al = 0.10 if is_dark_bg else 0.08
+                            edge_c = col_g
+                        elif role_g == "other":
+                            f_al = 0.17 if is_dark_bg else 0.13
+                            e_al = 0.42 if is_dark_bg else 0.34
+                            e_lw = 0.95
+                            h_al = 0.09 if is_dark_bg else 0.07
+                            edge_c = col_g
+                        else:
+                            f_al = 0.11 if is_dark_bg else 0.09
+                            e_al = 0.32 if is_dark_bg else 0.26
+                            e_lw = 0.85
+                            h_al = 0.05
+                            edge_c = c.LABEL
+                    else:
+                        h_al = 0.0
+                        if role_g == "main":
+                            f_al = 0.21 if is_dark_bg else 0.15
+                            e_al = 0.62 if is_dark_bg else 0.54
+                            e_lw = 1.15 if is_dark_bg else 1.10
+                            edge_c = col_g
+                        elif role_g == "second":
+                            f_al = 0.16 if is_dark_bg else 0.12
+                            e_al = 0.54 if is_dark_bg else 0.46
+                            e_lw = 1.05
+                            edge_c = col_g
+                        elif role_g == "other":
+                            f_al = 0.15 if is_dark_bg else 0.11
+                            e_al = 0.48 if is_dark_bg else 0.42
+                            e_lw = 1.00
+                            edge_c = col_g
+                        else:
+                            f_al = 0.10 if is_dark_bg else 0.08
+                            e_al = 0.38 if is_dark_bg else 0.34
+                            e_lw = 0.90
+                            edge_c = c.LABEL
+                    b_e = _fit_and_draw_ellipse(
+                        pts_g,
+                        fill_color=col_g,
+                        edge_color=edge_c,
+                        fill_alpha=f_al,
+                        edge_alpha=e_al,
+                        edge_lw=e_lw,
+                        zorder=1.50 + idx_g * 0.08,
+                        halo_alpha=h_al,
+                        glow=bool(is_ml and role_g == "main"),
+                    )
+                    if b_e is not None:
+                        ell_bounds.append(b_e)
+                        drawn_groups.append((grp, edge_c))
+
+                # Se nao ha legenda de `hue` (elipses criadas via `ellipse="col"` ou `ellipse_by="col"`),
+                # adiciona legenda limpa com traco correspondente ao estilo da elipse.
+                if drawn_groups and hue_col is None and ax.get_legend() is None:
+                    drawn_ord = sorted(
+                        drawn_groups,
+                        key=lambda item: (
+                            0 if e_cmap.get(item[0]) in (c.MAIN, c.POS, c.NEG)
+                            else (1 if e_cmap.get(item[0]) == c.SECOND else 2)
+                        ),
+                    )
+                    leg_ls = "-" if e_style == "soft" else (0, (4.5, 3.5))
+                    e_handles = [
+                        Line2D([0], [0], color=ec, linestyle=leg_ls, linewidth=1.6)
+                        for _, ec in drawn_ord
+                    ]
+                    e_labels = [str(g) for g, _ in drawn_ord]
+                    leg_title = "" if ellipse_group_col == "_ellipse_by" else str(ellipse_group_col)
+                    c._style_hue_legend(ax, handles=e_handles, labels=e_labels, title=leg_title)
+            else:
+                pts_e = np.column_stack([xv, yv])
+                if highlight_mask is not None and np.sum(~highlight_mask) >= 3:
+                    pts_e = pts_e[~highlight_mask]
+                b_e = _fit_and_draw_ellipse(
+                    pts_e,
+                    fill_color=c.BASE,
+                    edge_color=c.LABEL,
+                    fill_alpha=(0.14 if e_style == "soft" else 0.12) if is_dark_bg else (0.11 if e_style == "soft" else 0.09),
+                    edge_alpha=(0.36 if e_style == "soft" else 0.44) if is_dark_bg else (0.32 if e_style == "soft" else 0.40),
+                    edge_lw=0.95,
+                    zorder=1.6,
+                    halo_alpha=(0.06 if e_style == "soft" else 0.0),
+                )
+                if b_e is not None:
+                    ell_bounds.append(b_e)
+
+            if ell_bounds:
+                ex_lo = min(b[0] for b in ell_bounds)
+                ex_hi = max(b[1] for b in ell_bounds)
+                ey_lo = min(b[2] for b in ell_bounds)
+                ey_hi = max(b[3] for b in ell_bounds)
+                new_xl, new_xh = min(orig_xl, ex_lo), max(orig_xh, ex_hi)
+                new_yl, new_yh = min(orig_yl, ey_lo), max(orig_yh, ey_hi)
+                pad_x = (new_xh - new_xl) * 0.04 if (ex_lo < orig_xl or ex_hi > orig_xh) else 0.0
+                pad_y = (new_yh - new_yl) * 0.04 if (ey_lo < orig_yl or ey_hi > orig_yh) else 0.0
+                ax.set_xlim(new_xl - (pad_x if ex_lo < orig_xl else 0.0), new_xh + (pad_x if ex_hi > orig_xh else 0.0))
+                ax.set_ylim(new_yl - (pad_y if ey_lo < orig_yl else 0.0), new_yh + (pad_y if ey_hi > orig_yh else 0.0))
+                if hue_col is None and ellipse_group_col is not None and ax.get_legend() is not None:
+                    c._expand_ylim_top(ax, 0.16)
 
         if diagonal:
             ratios = [1.0] if diagonal is True else [float(r) for r in diagonal]
@@ -1891,23 +2238,6 @@ class Plots:
                     fontsize=7.8, fontweight="bold" if is_one else "normal",
                     color=c.LABEL, alpha=0.85, zorder=5,
                 )
-
-        if ellipse and len(xv) >= 3:
-            conf = max(0.50, min(0.999, 0.95 if ellipse is True else float(ellipse)))
-            chi2_val = float(-2.0 * np.log(1.0 - conf))
-            pts_e = np.column_stack([xv, yv])
-            if highlight_mask is not None and np.sum(~highlight_mask) >= 3:
-                pts_e = pts_e[~highlight_mask]
-            mean_xy = np.mean(pts_e, axis=0)
-            cov = np.cov(pts_e, rowvar=False)
-            eigvals, eigvecs = np.linalg.eigh(cov)
-            ord_e = np.argsort(eigvals)[::-1]
-            eigvals, eigvecs = np.maximum(eigvals[ord_e], 1e-12), eigvecs[:, ord_e]
-            ang_deg = float(np.degrees(np.arctan2(eigvecs[1, 0], eigvecs[0, 0])))
-            w_e = 2.0 * float(np.sqrt(chi2_val * eigvals[0]))
-            h_e = 2.0 * float(np.sqrt(chi2_val * eigvals[1]))
-            ax.add_patch(Ellipse((float(mean_xy[0]), float(mean_xy[1])), w_e, h_e, angle=ang_deg, facecolor=c.BASE, edgecolor="none", alpha=0.14, zorder=1.6))
-            ax.add_patch(Ellipse((float(mean_xy[0]), float(mean_xy[1])), w_e, h_e, angle=ang_deg, facecolor="none", edgecolor=c.LABEL, linestyle="--", linewidth=1.1, alpha=0.58, zorder=1.7))
 
         if frontier and len(xv) >= 2:
             mode_f = "top-left" if frontier is True else str(frontier).strip().lower()
@@ -2002,7 +2332,10 @@ class Plots:
         *,
         z: Any = None,
         labels: str | Sequence[str] | None = None,
-        ellipse: bool | float = False,
+        ellipse: bool | float | str | Sequence[Any] = False,
+        ellipse_by: Any = None,
+        ellipse_groups: Any = None,
+        ellipse_style: str = "dashed",
         frontier: bool | str = False,
         diagonal: bool | Sequence[float] = False,
         show_r: bool = False,
@@ -2011,7 +2344,7 @@ class Plots:
         pos: Any = None,
         neg: Any = None,
     ) -> Axes:
-        """Scatter 2D (numerico, categorico ou datas) e 3D (`z=`), com destaque, `pos`/`neg`, elipse, Pareto e diagonais."""
+        """Scatter 2D (numerico, categorico ou datas) e 3D (`z=`), com destaque, `pos`/`neg`, elipse (global ou por grupo), Pareto e diagonais."""
         c = self._ctx
         bg = c._surface_bg(ax)
 
@@ -2048,20 +2381,33 @@ class Plots:
             hue_col = None
             size_col = None
             hl_col = highlight
+            eb_col = None
             if hue is not None:
                 df_tmp["_hue"] = pd.Series(hue).values
                 hue_col = "_hue"
             if size is not None:
                 df_tmp["_size"] = pd.Series(size).values
                 size_col = "_size"
+            if ellipse_by is not None:
+                if isinstance(ellipse_by, str) and ellipse_by.strip().lower() in ("all", "global", "total"):
+                    eb_col = ellipse_by
+                else:
+                    df_tmp["_ellipse_by"] = pd.Series(ellipse_by).values
+                    eb_col = "_ellipse_by"
             data = df_tmp
-            x, y, hue, size, highlight = x_col, y_col, hue_col, size_col, hl_col
+            x, y, hue, size, highlight, ellipse_by = x_col, y_col, hue_col, size_col, hl_col, eb_col
             hide_auto_labels = True
         else:
             hide_auto_labels = False
 
         subset = [col for col in [x, y, size] if col is not None]
         df_c = data.dropna(subset=subset).copy()
+
+        if ellipse_by is not None and not isinstance(ellipse_by, str):
+            df_c["_ellipse_by"] = pd.Series(ellipse_by, index=data.index).loc[df_c.index].values
+            ellipse_by_col: str | None = "_ellipse_by"
+        else:
+            ellipse_by_col = ellipse_by
 
         # Suporte nativo a eixos categoricos com leve jitter para legibilidade
         x_is_dt = is_datetime(df_c[x])
@@ -2142,7 +2488,9 @@ class Plots:
                 )
             self._draw_scatter_overlays(
                 ax, df_c, x_plot, y_plot, labels=labels, highlight_mask=mask.to_numpy(dtype=bool),
-                ellipse=ellipse, frontier=frontier, diagonal=diagonal, show_r=show_r,
+                ellipse=ellipse, ellipse_by=ellipse_by_col, ellipse_groups=ellipse_groups, ellipse_style=ellipse_style,
+                main=main, second=second, pos=pos, neg=neg,
+                frontier=frontier, diagonal=diagonal, show_r=show_r,
             )
             _finish_cat_axes()
             return ax
@@ -2153,7 +2501,13 @@ class Plots:
                     data=df_c, x=x_plot, y=y_plot, scatter=False, ci=None,
                     color=c.SECOND, line_kws={"linewidth": 1.9, "linestyle": "--", "alpha": 0.85}, ax=ax,
                 )
-            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE)))
+            has_ellipse_group = (
+                (ellipse_by_col is not None and ellipse_by_col in df_c.columns)
+                or (isinstance(ellipse, str) and ellipse.strip() in df_c.columns)
+            )
+            pts_main = (main is True) if has_ellipse_group else bool(main)
+            pts_second = (second is True) if has_ellipse_group else bool(second)
+            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if pts_main else (c.SECOND if pts_second else c.BASE)))
             if is_ml and col == c.MAIN:
                 ax.scatter(df_c[x_plot], df_c[y_plot], color=col, s=140, alpha=0.14, edgecolors="none", zorder=2.5)
             sns.scatterplot(
@@ -2166,7 +2520,10 @@ class Plots:
                 c._expand_ylim_top(ax, 0.16)
                 c._style_hue_legend(ax, title="" if size == "_size" else str(size))
             self._draw_scatter_overlays(
-                ax, df_c, x_plot, y_plot, labels=labels, ellipse=ellipse, frontier=frontier, diagonal=diagonal, show_r=show_r,
+                ax, df_c, x_plot, y_plot, labels=labels,
+                ellipse=ellipse, ellipse_by=ellipse_by_col, ellipse_groups=ellipse_groups, ellipse_style=ellipse_style,
+                main=main, second=second, pos=pos, neg=neg,
+                frontier=frontier, diagonal=diagonal, show_r=show_r,
             )
             _finish_cat_axes()
             return ax
@@ -2194,7 +2551,10 @@ class Plots:
             if hue != "_hue":
                 cbar.set_label(str(hue), fontsize=8.8, color=c.LABEL, fontfamily=c.FONT_AXIS)
             self._draw_scatter_overlays(
-                ax, df_c, x_plot, y_plot, labels=labels, ellipse=ellipse, frontier=frontier, diagonal=diagonal, show_r=show_r,
+                ax, df_c, x_plot, y_plot, labels=labels,
+                ellipse=ellipse, ellipse_by=ellipse_by_col, ellipse_groups=ellipse_groups, ellipse_style=ellipse_style,
+                main=main, second=second, pos=pos, neg=neg,
+                frontier=frontier, diagonal=diagonal, show_r=show_r,
             )
             if not hide_auto_labels:
                 ax.set_xlabel(str(x))
@@ -2217,9 +2577,9 @@ class Plots:
             sub = df_c[df_c[hue] == h]
             col = cmap[h]
             role = c._color_role(col)
-            default_sz = 90 if role == "main" else (68 if role == "second" else 40)
+            default_sz = 90 if role == "main" else (68 if role == "second" else (60 if role == "other" else 40))
             sz = (sub[size] / sz_max * 170 + 25) if size else default_sz
-            al = 0.95 if role == "main" else (0.88 if role == "second" else 0.50)
+            al = 0.95 if role == "main" else (0.88 if role == "second" else (0.80 if role == "other" else 0.50))
             if is_ml and role == "main":
                 ax.scatter(sub[x_plot], sub[y_plot], color=col, s=sz * 2.2 if np.ndim(sz) == 0 else sz * 2.0, alpha=0.15, edgecolors="none", zorder=2.8 + i)
             ax.scatter(
@@ -2230,7 +2590,11 @@ class Plots:
                 label=str(h), zorder=3 + i,
             )
         self._draw_scatter_overlays(
-            ax, df_c, x_plot, y_plot, labels=labels, ellipse=ellipse, frontier=frontier, diagonal=diagonal, show_r=show_r,
+            ax, df_c, x_plot, y_plot, labels=labels,
+            ellipse=ellipse, ellipse_by=ellipse_by_col, ellipse_groups=ellipse_groups, ellipse_style=ellipse_style,
+            hue_col=hue, hue_cmap=cmap,
+            main=main, second=second, pos=pos, neg=neg,
+            frontier=frontier, diagonal=diagonal, show_r=show_r,
         )
         c._expand_ylim_top(ax, 0.16)
         if not hide_auto_labels:
