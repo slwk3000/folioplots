@@ -98,9 +98,9 @@ def test_executive_rounded_board_end_to_end_zero_warnings(tmp_path):
     assert len(bad) == 0, [str(w.message) for w in bad]
 
 
-def test_all_three_presets_save_png_and_svg_zero_warnings(tmp_path):
+def test_all_presets_save_png_and_svg_zero_warnings(tmp_path):
     rng = np.random.default_rng(321)
-    for preset_name in ("times", "blue", "ml"):
+    for preset_name in ("times", "blue", "ml", "amil", "amil-dark"):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             fp = FolioPlots(preset_name, pt_br=True)
@@ -132,3 +132,40 @@ def test_all_three_presets_save_png_and_svg_zero_warnings(tmp_path):
         assert out_svg.exists() and out_svg.stat().st_size > 5_000
         bad = [w for w in caught if issubclass(w.category, (UserWarning, FutureWarning, DeprecationWarning))]
         assert len(bad) == 0, (preset_name, [str(w.message) for w in bad])
+
+
+def test_pos_neg_semantic_highlighting_across_charts(tmp_path):
+    import matplotlib.colors as mcolors
+
+    fp = FolioPlots("amil", pt_br=True)
+    fig, axes = fp.figure.board((2, 2), title="Teste pos/neg", kicker="SEMÂNTICA")
+
+    # 1) Bar com valores positivos e negativos usando pos=True, neg=True
+    fp.plots.bar(axes[0, 0], ["A", "B", "C"], [15.0, -8.0, 22.0], pos=True, neg=True)
+    fp.elements.legend(axes[0, 0], decimals=0)
+    bar_hexes = [mcolors.to_hex(p.get_facecolor()[:3]).upper() for p in axes[0, 0].patches]
+    assert bar_hexes == [fp.POS, fp.NEG, fp.POS]
+
+    # 2) Dumbbell com subida (pos) e queda (neg) automaticos
+    fp.plots.dumbbell(
+        axes[0, 1],
+        {"Subiu": (40, 68), "Caiu": (72, 35), "Estável": (50, 50)},
+        pos=True,
+        neg=True,
+        style="dot",
+    )
+
+    # 3) Lineplot multi-serie com subida/queda automaticos
+    df_ln = pd.DataFrame({
+        "mes": ["Jan", "Fev", "Mar", "Jan", "Fev", "Mar"],
+        "serie": ["Alta", "Alta", "Alta", "Queda", "Queda", "Queda"],
+        "val": [10, 18, 28, 30, 22, 12],
+    })
+    fp.plots.lineplot(axes[1, 0], df_ln, x="mes", y="val", hue="serie", pos=True, neg=True, direct_values=True)
+
+    # 4) Lollipop com selecao por nome (pos="B", neg="C")
+    fp.plots.lollipop(axes[1, 1], {"A": 10, "B": 25, "C": 6}, pos="B", neg="C", orient="h")
+    fp.elements.legend(axes[1, 1], decimals=0)
+
+    out = fp.figure.save(fig, tmp_path / "pos_neg.png", close=True)
+    assert out.exists() and out.stat().st_size > 10_000

@@ -1,6 +1,6 @@
 # folioplots
 
-Biblioteca Python com 3 identidades visuais prontas (**`times`**, **`blue`** e **`ml`**), arquitetura limpa em 3 classes (**`figure`**, **`plots`**, **`elements`**) e exportação em **alta resolução (300 DPI)** para criar gráficos e boards editoriais, técnicos e científicos.
+Biblioteca Python com 5 identidades visuais prontas (**`times`**, **`blue`**, **`ml`**, **`amil`** e **`amil-dark`**), arquitetura limpa em 3 classes (**`figure`**, **`plots`**, **`elements`**) e exportação em **alta resolução (300 DPI)** para criar gráficos e boards editoriais, corporativos, técnicos e científicos.
 
 ## Instalação
 
@@ -19,14 +19,14 @@ pip install -e ".[dev]"
 Ao instanciar `fp = FolioPlots(...)`, você ganha 3 namespaces limpos e consistentes compartilhando o mesmo tema — **e** pode usar atalhos diretos em `fp` quando quiser menos digitação:
 
 - **`fp.figure`** (`FigureManager`): configurações da instância (`fp.figure.config`), figura única (`fp.figure()`), boards multi-painel (`fp.figure.board()`), cabeçalho geral (`fp.figure.header()`), `save()`, `show()`, `close()`.
-- **`fp.plots`** (`Plots`): todos os **20 gráficos**, seguindo exatamente o mesmo padrão `(ax, data=None, x=None, y=None, ..., hue=None, main=None, second=None) -> ax`.
+- **`fp.plots`** (`Plots`): todos os **20 gráficos**, seguindo exatamente o mesmo padrão `(ax, data=None, x=None, y=None, ..., hue=None, main=None, second=None, pos=None, neg=None) -> ax`.
 - **`fp.elements`** (`Elements`): todos os **13 elementos e acabamentos** (`header`, `board_header`, `footer`, `grid`, `format`, `labels`, `limits`, `ticks`, `scale`, `invert`, `legend`, `line`, `emphasis`, `interval`).
 
 ```python
 import pandas as pd
 from folioplots import FolioPlots
 
-fp = FolioPlots("times", pt_br=True)  # "times" (padrão), "blue" ou "ml"
+fp = FolioPlots("times", pt_br=True)  # "times" (padrão), "blue", "ml", "amil" ou "amil-dark"
 
 df = pd.DataFrame({
     "mes": ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun"],
@@ -45,18 +45,31 @@ fp.figure.save(fig, "vendas.png", close=True)
 # Atalhos diretos (`fp.bar`, `fp.header`, `fp.board`, `fp.save`) também funcionam igualmente!
 ```
 
-## Os 3 presets visuais
+## Os 5 presets visuais
 
-Cada preset ajusta paleta, fontes **e** o acabamento dos elementos (spines, grades, molduras, textura de folha, hachuras, brilho de curvas, mapas de cor, cabeçalhos e cards):
+Cada preset ajusta paleta, fontes **e** o acabamento dos elementos (spines, grades, molduras, textura de folha, hachuras, brilho de curvas, mapas de cor, cabeçalhos e cards), sempre com `rounded=False` por padrão (sem bloco de fundo atrás dos gráficos, a menos que você passe `rounded=True`):
 
 - **`"times"` (padrão)**: editorial de jornal em papel creme quente (`#F4EFE6`), tipografia serifada (`Georgia` / `PT Serif`), subtítulos em itálico, fio superior de jornal e contraste de tinta.
 - **`"blue"`**: papel de engenharia (*blueprint* cianotipo `#1448A8`) com grade milimetrada + moldura branca, tipografia geométrica + monoespaçada, barras hachuradas com contorno branco, marcadores ocos e cards *title-block*.
 - **`"ml"`**: inspirado em *3Blue1Brown* e *The Welch Labs Illustrated Guide to AI* — quadro negro escuro (`#12151C`), grade matemática sutil, curvas e pontos luminosos, barras translúcidas com borda brilhante e colormaps Viridis.
+- **`"amil"`**: padrão corporativo limpo sobre fundo branco (`#FFFFFF`), índigo elétrico (`#461BFF`), ciano vibrante (`#00ADFF`), marinho profundo (`#0F0D59`), tipografia sans-serif (`Amil Typeface` / `Avenir Next`), divisória bicolor contínua e correlação divergente azul claro ↔ roxo.
+- **`"amil-dark"`**: versão escura do padrão corporativo Amil sobre azul marinho profundo (`#0F0D59`), cards elevados (`#1B1968`), ciano vibrante (`#00ADFF`), índigo luminoso (`#7A5CFF`) e rótulos lavanda claro (`#CADCFC`).
 
-Qualquer cor, fonte, textura (`texture=False`) ou cantos arredondados (`rounded=True`) pode ser personalizado na criação:
+### Destaque semântico de subida e queda (`pos` e `neg`)
+
+Todos os gráficos aceitam `pos` (verde) e `neg` (vermelho) tanto por **sinal/direção automática** (`pos=True, neg=True`) quanto por **nome de categoria/série** (`pos="Sudeste", neg="Norte"`):
 
 ```python
-fp = FolioPlots("ml", main="#FF6B6B", rounded=True, texture=True, pt_br=True)
+fp = FolioPlots("amil", pt_br=True)
+fp.plots.bar(ax, deltas_por_regiao, pos=True, neg=True)
+fp.plots.lineplot(ax, df, x="mes", y="valor", hue="trilha", pos=True, neg=True, direct_values=True)
+fp.plots.dumbbell(ax, pares, pos=True, neg=True, style="dot")
+```
+
+Qualquer cor (`main`, `second`, `pos`, `neg`, `back`, `card`, ...), fonte, textura (`texture=False`) ou cantos arredondados (`rounded=True`) pode ser personalizado na criação:
+
+```python
+fp = FolioPlots("amil-dark", pos="#00D694", neg="#FF5A6E", pt_br=True)
 ```
 
 ## Padrão universal de entradas (1D, 2D, 3D, categórico, numérico, datas, wide, long, dicts e funções)

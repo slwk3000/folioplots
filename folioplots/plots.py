@@ -466,14 +466,18 @@ class Plots:
         card_style = c.style.get("card_style", "editorial")
         is_blue = card_style == "titleblock"
         is_ml = card_style == "dark_glow"
+        is_amil = card_style == "amil"
+        is_amil_dark = card_style == "amil_dark"
+        is_amil_any = is_amil or is_amil_dark
         if is_blue:
             r_in = 0.0
         boxstyle = f"round,pad=0.0,rounding_size={r_in}" if r_in > 0 else "square,pad=0.0"
+        card_face = "#FFFFFF" if is_amil else c.CARD
         bg_patch = FancyBboxPatch(
             (x0_in, y0_in), w_in, h_in,
             boxstyle=boxstyle, transform=inch_trans,
-            facecolor=c.CARD, edgecolor="#FFFFFF" if is_blue else c.LINE,
-            linewidth=1.25 if is_blue else 1.05, zorder=1, clip_on=False,
+            facecolor=card_face, edgecolor="#FFFFFF" if is_blue else c.LINE,
+            linewidth=1.25 if (is_blue or is_amil_any) else 1.05, zorder=1, clip_on=False,
         )
         fig.add_artist(bg_patch)
         artists.append(bg_patch)
@@ -526,7 +530,7 @@ class Plots:
                 x0_in + pad_in, y0_in + h_in * 0.46, val_str, transform=inch_trans,
                 ha="left", va="center", fontfamily=c.FONT_TITLE,
                 fontsize=24.5 if len(val_str) <= 10 else 19.5, fontweight="bold",
-                color=c.TEXT, zorder=3, parse_math=False,
+                color=accent if is_amil_any else c.TEXT, zorder=3, parse_math=False,
             )
         )
 
@@ -534,9 +538,9 @@ class Plots:
             if delta_color is not None:
                 d_col = c._resolve_color(delta_color, accent)
             elif isinstance(delta, str) and delta.strip().startswith("-"):
-                d_col = c.MAIN
+                d_col = c.NEG if is_amil_any else c.MAIN
             elif isinstance(delta, str) and delta.strip().startswith("+"):
-                d_col = c.SECOND
+                d_col = c.POS if is_amil_any else c.SECOND
             else:
                 d_col = accent
 
@@ -586,8 +590,11 @@ class Plots:
         radius: float | None = None,
         clean_axis: bool | None = None,
         gradient: bool = False,
+        *,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
-        """Barras com hierarquia de destaque, suporte a 1/2/3 variaveis, wide DataFrames, dict, empilhamento e gradiente."""
+        """Barras com hierarquia de destaque (`main`, `second`, `pos`, `neg`), wide/long DataFrames, dict, empilhamento e gradiente."""
         c = self._ctx
         ori_explicit = normalize_orient(orient) if orient is not None else None
         use_rounded = c.rounded if rounded is None else bool(rounded)
@@ -600,6 +607,7 @@ class Plots:
             return self.bar(
                 ax, cats, vals, main=main, second=second, orient=ori_explicit or "v",
                 width=width, rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                pos=pos, neg=neg,
             )
 
         # Suporte a DataFrame wide `y=['col1', 'col2']`
@@ -609,6 +617,7 @@ class Plots:
                 ax, long_df, x=x_col, y=val_col, hue=var_col, order=order, main=main, second=second,
                 orient=ori_explicit, width=width, agg=agg, stacked=stacked, normalize=normalize,
                 rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                pos=pos, neg=neg,
             )
             if res.get_ylabel() == val_col:
                 res.set_ylabel("")
@@ -623,14 +632,14 @@ class Plots:
                 return self.bar(
                     ax, x, y, order=order, main=main, second=second,
                     orient=ori_explicit, width=width, rounded=use_rounded, radius=bar_radius,
-                    clean_axis=clean_axis, gradient=gradient,
+                    clean_axis=clean_axis, gradient=gradient, pos=pos, neg=neg,
                 )
             s_only = pd.Series(x if x is not None else y)
             ori_auto = ori_explicit or ("v" if x is not None else "h")
             return self.bar(
                 ax, s_only, order=order, main=main, second=second,
                 orient=ori_auto, width=width, rounded=use_rounded, radius=bar_radius,
-                clean_axis=clean_axis, gradient=gradient,
+                clean_axis=clean_axis, gradient=gradient, pos=pos, neg=neg,
             )
 
         if isinstance(data, pd.Series) and x is None and y is None:
@@ -638,6 +647,7 @@ class Plots:
             return self.bar(
                 ax, cats, vals, main=main, second=second, orient=ori_explicit or "v",
                 width=width, rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                pos=pos, neg=neg,
             )
 
         if not isinstance(data, pd.DataFrame):
@@ -646,6 +656,7 @@ class Plots:
                 return self.bar(
                     ax, cats, vals, main=main, second=second, orient=ori_explicit or "v",
                     width=width, rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                    pos=pos, neg=neg,
                 )
             raw_a = list(data)
             raw_b = list(x if x is not None else y)
@@ -667,8 +678,8 @@ class Plots:
                 cats = raw_cats
                 vals = raw_vals
 
-            cmap = c._palette_map(cats, main=main, second=second)
-            pos = np.arange(len(cats), dtype=float)
+            cmap = c._palette_map(cats, main=main, second=second, pos=pos, neg=neg, values=vals)
+            cat_pos = np.arange(len(cats), dtype=float)
             grid_axes = getattr(ax, "_ep_grid_axes", set())
             z_col, z_alpha = c._zero_line_color()
             n_before = len(ax.patches)
@@ -677,7 +688,7 @@ class Plots:
                 col = cmap[cat]
                 role = c._color_role(col)
                 zo = 4 if role == "main" else (3.5 if role == "second" else 3)
-                cont = ax.bar([pos[i]], [val], color=col, width=width, zorder=zo) if ori == "v" else ax.barh([pos[i]], [val], color=col, height=width, zorder=zo)
+                cont = ax.bar([cat_pos[i]], [val], color=col, width=width, zorder=zo) if ori == "v" else ax.barh([cat_pos[i]], [val], color=col, height=width, zorder=zo)
                 for rect in cont:
                     if gradient:
                         self._draw_gradient_bar_patch(ax, rect, color=col, orient=ori, zorder=zo)
@@ -689,7 +700,7 @@ class Plots:
 
             if ori == "v":
                 ax.axhline(0, color=z_col, linewidth=0.9, alpha=z_alpha, zorder=5)
-                ax.set_xticks(pos)
+                ax.set_xticks(cat_pos)
                 ax.set_xticklabels([str(ct) for ct in cats])
                 ax._ep_x_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
                 hide_ticks = ("y" not in grid_axes) if clean_axis is None else bool(clean_axis)
@@ -699,7 +710,7 @@ class Plots:
                         ax.spines["left"].set_visible(False)
             else:
                 ax.axvline(0, color=z_col, linewidth=0.9, alpha=z_alpha, zorder=5)
-                ax.set_yticks(pos)
+                ax.set_yticks(cat_pos)
                 ax.set_yticklabels([str(ct) for ct in cats])
                 ax._ep_y_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
                 ax.margins(y=0.07)
@@ -733,17 +744,19 @@ class Plots:
                     ax, cats, [counts.get(k, 0) for k in cats],
                     main=main, second=second, orient=ori, width=width,
                     rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                    pos=pos, neg=neg,
                 )
             elif stacked:
                 self._plot_stacked_bar(
                     ax, data, cat_col=cat_col, num_col=None, hue=hue, cats=cats,
                     main=main, second=second, orient=ori, width=width, agg="count",
                     normalize=normalize, rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis,
+                    pos=pos, neg=neg,
                 )
             else:
                 ax._ep_bar_stacked = False
                 hues = list(dict.fromkeys(data[hue].dropna()))
-                cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+                cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
                 cx, cy = (cat_col, None) if ori == "v" else (None, cat_col)
                 n_before = len(ax.patches)
                 sns.countplot(
@@ -776,17 +789,20 @@ class Plots:
                 ax, cats, [agg_df.get(k, 0) for k in cats],
                 main=main, second=second, orient=ori, width=width,
                 rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis, gradient=gradient,
+                pos=pos, neg=neg,
             )
         elif stacked:
             self._plot_stacked_bar(
                 ax, data, cat_col=cat_col, num_col=num_col, hue=hue, cats=cats,
                 main=main, second=second, orient=ori, width=width, agg=agg,
                 normalize=normalize, rounded=use_rounded, radius=bar_radius, clean_axis=clean_axis,
+                pos=pos, neg=neg,
             )
         else:
             ax._ep_bar_stacked = False
             hues = list(dict.fromkeys(data[hue].dropna()))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            hue_means = [float(data.loc[data[hue] == h, num_col].agg(agg)) for h in hues]
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg, values=hue_means)
             bx, by = (cat_col, num_col) if ori == "v" else (num_col, cat_col)
             n_before = len(ax.patches)
             sns.barplot(
@@ -832,12 +848,13 @@ class Plots:
         rounded: bool,
         radius: float,
         clean_axis: bool | None,
+        pos: Any = None,
+        neg: Any = None,
     ) -> None:
         c = self._ctx
         ax._ep_bar_orient = orient
         ax._ep_bar_stacked = True
         hues = list(dict.fromkeys(data[hue].dropna()))
-        cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
         bg = c._surface_bg(ax)
 
         if num_col is None:
@@ -850,12 +867,15 @@ class Plots:
                 .astype(float)
             )
 
+        hue_sums = [float(piv[h].sum()) for h in hues]
+        cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg, values=hue_sums)
+
         if normalize:
             row_sums = piv.abs().sum(axis=1).replace(0, np.nan)
             piv = piv.div(row_sums, axis=0).fillna(0.0) * 100.0
 
-        hues_stack = sorted(hues, key=lambda h: 0 if cmap[h] == c.MAIN else (1 if cmap[h] == c.SECOND else 2))
-        pos = np.arange(len(cats), dtype=float)
+        hues_stack = sorted(hues, key=lambda h: 0 if cmap[h] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[h] == c.SECOND else 2))
+        cat_pos = np.arange(len(cats), dtype=float)
         base_pos = np.zeros(len(cats), dtype=float)
         base_neg = np.zeros(len(cats), dtype=float)
         n_before = len(ax.patches)
@@ -867,9 +887,9 @@ class Plots:
             role = c._color_role(col)
             al = 0.96 if role != "base" else 0.72
             if orient == "v":
-                cont = ax.bar(pos, vals, bottom=starts, width=width, color=col, alpha=al, edgecolor=bg, linewidth=1.2, label=str(h), zorder=3)
+                cont = ax.bar(cat_pos, vals, bottom=starts, width=width, color=col, alpha=al, edgecolor=bg, linewidth=1.2, label=str(h), zorder=3)
             else:
-                cont = ax.barh(pos, vals, left=starts, height=width, color=col, alpha=al, edgecolor=bg, linewidth=1.2, label=str(h), zorder=3)
+                cont = ax.barh(cat_pos, vals, left=starts, height=width, color=col, alpha=al, edgecolor=bg, linewidth=1.2, label=str(h), zorder=3)
             if c.style.get("bar_style") in ("blueprint", "glow"):
                 for rect in cont:
                     self._apply_bar_preset_style(rect, col=col, role=role, bg=bg, is_stacked=True)
@@ -883,7 +903,7 @@ class Plots:
         grid_axes = getattr(ax, "_ep_grid_axes", set())
         if orient == "v":
             ax.axhline(0, color=z_col, linewidth=0.9, alpha=z_alpha, zorder=5)
-            ax.set_xticks(pos)
+            ax.set_xticks(cat_pos)
             ax.set_xticklabels([str(ct) for ct in cats])
             ax._ep_x_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
             c._expand_ylim_top(ax, 0.22)
@@ -896,7 +916,7 @@ class Plots:
                 c.elements.format(ax, "y", "pct", 0)
         else:
             ax.axvline(0, color=z_col, linewidth=0.9, alpha=z_alpha, zorder=5)
-            ax.set_yticks(pos)
+            ax.set_yticks(cat_pos)
             ax.set_yticklabels([str(ct) for ct in cats])
             ax._ep_y_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
             c._expand_ylim_top(ax, 0.16)
@@ -927,8 +947,11 @@ class Plots:
         agg: str = "mean",
         marker_size: float = 95.0,
         clean_axis: bool | None = None,
+        *,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
-        """Lollipop com contraste entre destaque e contexto; suporta 1D, 2D, dict e multi-series (`hue`)."""
+        """Lollipop com contraste entre destaque e contexto; suporta 1D, 2D, dict, `hue`, `pos` e `neg`."""
         c = self._ctx
         ori_explicit = normalize_orient(orient) if orient is not None else None
         bg = c._surface_bg(ax)
@@ -939,6 +962,7 @@ class Plots:
             return self.lollipop(
                 ax, long_df, x=x_col, y=val_col, hue=var_col, order=order, main=main, second=second,
                 orient=ori_explicit, agg=agg, marker_size=marker_size, clean_axis=clean_axis,
+                pos=pos, neg=neg,
             )
 
         # Multi-serie com `hue` em DataFrame (dodged lollipops)
@@ -964,8 +988,9 @@ class Plots:
                     .astype(float)
                 )
 
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
-            pos = np.arange(len(cats), dtype=float)
+            hue_means = [float(piv[h].mean()) for h in hues]
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg, values=hue_means)
+            cat_pos = np.arange(len(cats), dtype=float)
             n_h = len(hues)
             offsets = np.linspace(-0.24, 0.24, n_h) if n_h > 1 else [0.0]
             z_col, z_alpha = c._zero_line_color()
@@ -1000,14 +1025,14 @@ class Plots:
                 leg_labels.append(str(h_name))
 
             if ori == "h":
-                ax.set_yticks(pos)
+                ax.set_yticks(cat_pos)
                 ax.set_yticklabels([str(ct) for ct in cats])
                 ax._ep_y_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
                 ax.tick_params(axis="y", length=0)
                 if "left" in ax.spines:
                     ax.spines["left"].set_visible(False)
             else:
-                ax.set_xticks(pos)
+                ax.set_xticks(cat_pos)
                 ax.set_xticklabels([str(ct) for ct in cats])
                 ax._ep_x_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
                 c._expand_ylim_top(ax, 0.18)
@@ -1049,8 +1074,8 @@ class Plots:
             cats, vals = resolve_category_values(data, x=x, y=y, order=order, chart_name="lollipop")
             ori = ori_explicit or "h"
 
-        cmap = c._palette_map(cats, main=main, second=second)
-        pos = np.arange(len(cats), dtype=float)
+        cmap = c._palette_map(cats, main=main, second=second, pos=pos, neg=neg, values=vals)
+        cat_pos = np.arange(len(cats), dtype=float)
         z_col, z_alpha = c._zero_line_color()
         grid_axes = getattr(ax, "_ep_grid_axes", set())
         lolli_pts = []
@@ -1067,7 +1092,7 @@ class Plots:
                 c._draw_glow_line(ax, [0.0, float(val)], [float(i), float(i)], color=col, linewidth=lw, alpha=al, zorder=zo)
                 c._draw_styled_marker(ax, [float(val)], [float(i)], color=col, size=sz, bg=bg, role=role, alpha=al, zorder=zo + 0.5)
                 lolli_pts.append((float(val), float(i), float(val), col, role == "base", "h"))
-            ax.set_yticks(pos)
+            ax.set_yticks(cat_pos)
             ax.set_yticklabels([str(ct) for ct in cats])
             ax._ep_y_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
             ax.tick_params(axis="y", length=0)
@@ -1087,7 +1112,7 @@ class Plots:
                 c._draw_glow_line(ax, [float(i), float(i)], [0.0, float(val)], color=col, linewidth=lw, alpha=al, zorder=zo)
                 c._draw_styled_marker(ax, [float(i)], [float(val)], color=col, size=sz, bg=bg, role=role, alpha=al, zorder=zo + 0.5)
                 lolli_pts.append((float(i), float(val), float(val), col, role == "base", "v"))
-            ax.set_xticks(pos)
+            ax.set_xticks(cat_pos)
             ax.set_xticklabels([str(ct) for ct in cats])
             ax._ep_x_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
             if clean_axis is True or (clean_axis is None and "y" not in grid_axes):
@@ -1115,6 +1140,8 @@ class Plots:
         radius: float | None = None,
         *,
         y: Any = None,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
         """Histograma univariado vertical/horizontal (`main='max'` destaca o bin modal) ou multi-grupo (`hue`/dict)."""
         c = self._ctx
@@ -1127,7 +1154,7 @@ class Plots:
             rows = [{"_x": float(v), "_hue": k} for k, arr in data.items() for v in arr]
             return self.hist(
                 ax, pd.DataFrame(rows), x="_x", hue="_hue", main=main, second=second,
-                bins=bins, kde=kde, rounded=use_rounded, radius=bar_radius,
+                bins=bins, kde=kde, rounded=use_rounded, radius=bar_radius, pos=pos, neg=neg,
             )
 
         # Modo horizontal quando `y` e informado sem `x`
@@ -1155,14 +1182,14 @@ class Plots:
                 vals = pd.Series(data).dropna()
 
             is_modal = isinstance(main, str) and main.lower() == "max"
-            col_bar = c.BASE if is_modal else (c.MAIN if main else (c.SECOND if second else c.BASE))
-            col_kde = c.TEXT if (main and not is_modal) else c.MAIN
+            col_bar = c.BASE if is_modal else (c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE))))
+            col_kde = c.POS if pos is True else (c.NEG if neg is True else (c.TEXT if (main and not is_modal) else c.MAIN))
             n_before = len(ax.patches)
             sns.histplot(
                 x=None if orient_h else vals,
                 y=vals if orient_h else None,
                 bins=bins, stat="density" if kde else "count",
-                color=col_bar, alpha=0.64 if is_modal else (0.90 if (main or second) else 0.72),
+                color=col_bar, alpha=0.64 if is_modal else (0.90 if (main or second or pos is True or neg is True) else 0.72),
                 edgecolor=bg, linewidth=1.4, ax=ax, zorder=3,
             )
             if is_modal:
@@ -1208,9 +1235,9 @@ class Plots:
             )
             x_col, h_col = (col_target, hue) if isinstance(data, pd.DataFrame) else ("x", "hue")
             hues = list(dict.fromkeys(df_h[h_col]))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             bin_edges = np.histogram_bin_edges(df_h[x_col], bins=bins)
-            ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] == c.MAIN else (1 if cmap[h] == c.SECOND else 0))
+            ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[h] == c.SECOND else 0))
 
             for i, h in enumerate(ordem_plot):
                 sub = df_h.loc[df_h[h_col] == h, x_col]
@@ -1265,6 +1292,8 @@ class Plots:
         *,
         y: Any = None,
         levels: int = 12,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
         """Densidade KDE 1D (vertical/horizontal, multi-grupo via `hue`/dict) ou 2D (quando `x` e `y` sao numericos)."""
         c = self._ctx
@@ -1276,7 +1305,7 @@ class Plots:
         # Suporte a dicionario {grupo: valores}
         if isinstance(data, Mapping) and not isinstance(data, pd.DataFrame):
             rows = [{"_x": float(v), "_hue": k} for k, arr in data.items() for v in arr]
-            return self.kdeplot(ax, pd.DataFrame(rows), x="_x", hue="_hue", main=main, second=second)
+            return self.kdeplot(ax, pd.DataFrame(rows), x="_x", hue="_hue", main=main, second=second, pos=pos, neg=neg)
 
         orient_h = (y is not None and x is None)
         if data is None:
@@ -1299,7 +1328,7 @@ class Plots:
                 vals = data[col_target].dropna()
             else:
                 vals = pd.Series(data).dropna()
-            col = c.MAIN if main else (c.SECOND if second else c.BASE)
+            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE)))
             n_ln_b = len(ax.lines)
             sns.kdeplot(
                 x=None if orient_h else vals, y=vals if orient_h else None,
@@ -1317,8 +1346,8 @@ class Plots:
             )
             x_col, h_col = (col_target, hue) if isinstance(data, pd.DataFrame) else ("x", "hue")
             hues = list(dict.fromkeys(df_k[h_col]))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
-            ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] == c.MAIN else (1 if cmap[h] == c.SECOND else 0))
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
+            ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[h] == c.SECOND else 0))
 
             for i, h in enumerate(ordem_plot):
                 sub = df_k.loc[df_k[h_col] == h, x_col]
@@ -1366,13 +1395,16 @@ class Plots:
         main: Any = None,
         second: Any = None,
         points: bool = True,
+        *,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
         """Boxplot translucido com suporte a 1D, 2D (vertical/horizontal), `hue`, dict e DataFrames wide."""
         c = self._ctx
 
         if isinstance(data, Mapping) and not isinstance(data, pd.DataFrame):
             rows = [{"_cat": k, "_val": float(v)} for k, arr in data.items() for v in arr]
-            return self.boxplot(ax, pd.DataFrame(rows), x="_cat", y="_val", order=order, main=main, second=second, points=points)
+            return self.boxplot(ax, pd.DataFrame(rows), x="_cat", y="_val", order=order, main=main, second=second, points=points, pos=pos, neg=neg)
 
         if isinstance(data, pd.DataFrame) and x is None and y is None:
             num_cols = list(data.select_dtypes(include=[np.number]).columns)
@@ -1382,7 +1414,7 @@ class Plots:
                 x = num_cols[0]
             else:
                 long_df = data[num_cols].melt(var_name="_var", value_name="_val").dropna()
-                return self.boxplot(ax, long_df, x="_var", y="_val", order=order or num_cols, main=main, second=second, points=points)
+                return self.boxplot(ax, long_df, x="_var", y="_val", order=order or num_cols, main=main, second=second, points=points, pos=pos, neg=neg)
 
         if data is None:
             if x is not None and y is not None:
@@ -1432,11 +1464,11 @@ class Plots:
                         ax.set_xlim(-0.62, 0.72)
                         ax.set_xticks([])
                 if points:
-                    c._scatter_univariate_hue(ax, vals, hue_vals, orient_h=orient_h, main=main, second=second)
+                    c._scatter_univariate_hue(ax, vals, hue_vals, orient_h=orient_h, main=main, second=second, pos=pos, neg=neg)
                 c._style_axis_fonts(ax)
                 return ax
 
-            col = c.MAIN if main else (c.SECOND if second else c.BASE)
+            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE)))
             if x is None and y is None:
                 if points:
                     sns.stripplot(x=data, color=col, **strip_kw)
@@ -1460,7 +1492,7 @@ class Plots:
         n_patches_before = len(ax.patches)
 
         if hue is None:
-            cmap = c._palette_map(cats, main=main, second=second)
+            cmap = c._palette_map(cats, main=main, second=second, pos=pos, neg=neg)
             if points:
                 sns.stripplot(data=data, x=x, y=y, hue=cat_col, order=cats, palette=cmap, dodge=False, **strip_kw)
             with warnings.catch_warnings():
@@ -1474,7 +1506,7 @@ class Plots:
                 ax.get_legend().remove()
         else:
             hues = list(dict.fromkeys(data[hue].dropna()))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             if points:
                 sns.stripplot(data=data, x=x, y=y, hue=hue, order=cats, hue_order=hues, palette=cmap, dodge=True, **strip_kw)
             with warnings.catch_warnings():
@@ -1513,6 +1545,9 @@ class Plots:
         points: bool | None = None,
         clip_q: float | None = 0.98,
         cut: float = 0.0,
+        *,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
         """Violin plot translucido com suporte a 1D, 2D, split `hue`, dict e DataFrames wide."""
         c = self._ctx
@@ -1521,7 +1556,7 @@ class Plots:
             rows = [{"_cat": k, "_val": float(v)} for k, arr in data.items() for v in arr]
             return self.violinplot(
                 ax, pd.DataFrame(rows), x="_cat", y="_val", order=order,
-                main=main, second=second, points=points, clip_q=clip_q, cut=cut,
+                main=main, second=second, points=points, clip_q=clip_q, cut=cut, pos=pos, neg=neg,
             )
 
         if isinstance(data, pd.DataFrame) and x is None and y is None:
@@ -1534,7 +1569,7 @@ class Plots:
                 long_df = data[num_cols].melt(var_name="_var", value_name="_val").dropna()
                 return self.violinplot(
                     ax, long_df, x="_var", y="_val", order=order or num_cols,
-                    main=main, second=second, points=points, clip_q=clip_q, cut=cut,
+                    main=main, second=second, points=points, clip_q=clip_q, cut=cut, pos=pos, neg=neg,
                 )
 
         if data is None:
@@ -1567,7 +1602,7 @@ class Plots:
                     col_num = x if x is not None else y
                     vals, orient_h = data[col_num], (x is not None)
                 hue_vals = None
-                col_v = c.MAIN if main else (c.SECOND if second else c.BASE)
+                col_v = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE)))
 
             vals_clean = vals.dropna()
             vals_p = vals_clean[vals_clean <= vals_clean.quantile(clip_q)] if clip_q is not None else vals_clean
@@ -1598,7 +1633,7 @@ class Plots:
 
             if show_pts:
                 if hue_vals is not None:
-                    c._scatter_univariate_hue(ax, vals, hue_vals, orient_h=orient_h, main=main, second=second)
+                    c._scatter_univariate_hue(ax, vals, hue_vals, orient_h=orient_h, main=main, second=second, pos=pos, neg=neg)
                 else:
                     sns.stripplot(
                         x=vals_clean if orient_h else None, y=None if orient_h else vals_clean,
@@ -1618,7 +1653,7 @@ class Plots:
             df_p = df_p[df_p[num_col] <= lim]
 
         if hue is None:
-            cmap = c._palette_map(cats, main=main, second=second)
+            cmap = c._palette_map(cats, main=main, second=second, pos=pos, neg=neg)
             n_col_before = len(ax.collections)
             sns.violinplot(
                 data=df_p, x=x, y=y, hue=cat_col, order=cats, palette=cmap,
@@ -1663,7 +1698,7 @@ class Plots:
                     ax.scatter([i], [med], color=bg, edgecolor=col, s=med_s, linewidth=1.8, zorder=6)
         else:
             hues = list(dict.fromkeys(data[hue].dropna()))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             n_col_before = len(ax.collections)
             n_ln_before = len(ax.lines)
             sns.violinplot(
@@ -1710,6 +1745,8 @@ class Plots:
         size_vals: np.ndarray | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         elev: float = 28.0,
         azim: float = -45.0,
     ) -> Axes:
@@ -1761,7 +1798,7 @@ class Plots:
         is_ml = c.style.get("line_glow", False)
 
         if hue_vals is None:
-            col = c.MAIN if (main or not second) else c.SECOND
+            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if (main or not second) else c.SECOND))
             if is_ml:
                 ax.scatter(pu[order_d], pv[order_d], color=col, s=szs[order_d] * 2.1, alpha=0.14, edgecolors="none", zorder=3.5)
             ax.scatter(
@@ -1784,7 +1821,7 @@ class Plots:
             cbar.ax.tick_params(length=0, labelsize=8.3, colors=c.LABEL)
         else:
             hues = list(dict.fromkeys(hue_vals))
-            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             for h_name in hues:
                 mask = (hue_vals == h_name)
                 col = cmap[h_name]
@@ -1971,8 +2008,10 @@ class Plots:
         show_r: bool = False,
         elev: float = 28.0,
         azim: float = -45.0,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
-        """Scatter 2D (numerico, categorico ou datas) e 3D (`z=`), com destaque, elipse, Pareto e diagonais."""
+        """Scatter 2D (numerico, categorico ou datas) e 3D (`z=`), com destaque, `pos`/`neg`, elipse, Pareto e diagonais."""
         c = self._ctx
         bg = c._surface_bg(ax)
 
@@ -1988,14 +2027,14 @@ class Plots:
                     df3[z].to_numpy(dtype=float),
                     hue_vals=df3[hue].to_numpy() if hue is not None else None,
                     size_vals=df3[size].to_numpy(dtype=float) if size is not None else None,
-                    main=main, second=second, elev=elev, azim=azim,
+                    main=main, second=second, pos=pos, neg=neg, elev=elev, azim=azim,
                 )
             xv3 = np.asarray(x if data is None else data, dtype=float)
             yv3 = np.asarray(y if data is None else x, dtype=float)
             zv3 = np.asarray(z, dtype=float)
             hv3 = np.asarray(hue) if hue is not None else None
             sv3 = np.asarray(size, dtype=float) if size is not None else None
-            return self._draw_scatter_3d(ax, xv3, yv3, zv3, hue_vals=hv3, size_vals=sv3, main=main, second=second, elev=elev, azim=azim)
+            return self._draw_scatter_3d(ax, xv3, yv3, zv3, hue_vals=hv3, size_vals=sv3, main=main, second=second, pos=pos, neg=neg, elev=elev, azim=azim)
 
         if not isinstance(data, pd.DataFrame):
             if data is not None and x is not None and y is None:
@@ -2092,12 +2131,13 @@ class Plots:
                 alpha=0.52, edgecolor=bg, linewidth=0.6, legend=False, ax=ax, zorder=3,
             )
             if len(hi_df):
+                hi_col = c.POS if pos is True else (c.NEG if neg is True else c.MAIN)
                 if is_ml:
-                    ax.scatter(hi_df[x_plot], hi_df[y_plot], color=c.MAIN, s=220, alpha=0.18, edgecolors="none", zorder=5.5)
+                    ax.scatter(hi_df[x_plot], hi_df[y_plot], color=hi_col, s=220, alpha=0.18, edgecolors="none", zorder=5.5)
                 sns.scatterplot(
                     data=hi_df, x=x_plot, y=y_plot, size=size,
-                    color=bg if is_blue else c.MAIN, s=92 if size is None else None, alpha=0.96,
-                    edgecolor=c.MAIN if is_blue else bg, linewidth=1.8 if is_blue else 1.2,
+                    color=bg if is_blue else hi_col, s=92 if size is None else None, alpha=0.96,
+                    edgecolor=hi_col if is_blue else bg, linewidth=1.8 if is_blue else 1.2,
                     legend=False, ax=ax, zorder=6,
                 )
             self._draw_scatter_overlays(
@@ -2113,7 +2153,7 @@ class Plots:
                     data=df_c, x=x_plot, y=y_plot, scatter=False, ci=None,
                     color=c.SECOND, line_kws={"linewidth": 1.9, "linestyle": "--", "alpha": 0.85}, ax=ax,
                 )
-            col = c.MAIN if main else (c.SECOND if second else c.BASE)
+            col = c.POS if pos is True else (c.NEG if neg is True else (c.MAIN if main else (c.SECOND if second else c.BASE)))
             if is_ml and col == c.MAIN:
                 ax.scatter(df_c[x_plot], df_c[y_plot], color=col, s=140, alpha=0.14, edgecolors="none", zorder=2.5)
             sns.scatterplot(
@@ -2163,8 +2203,8 @@ class Plots:
             return ax
 
         hues = list(dict.fromkeys(df_c[hue].dropna()))
-        cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
-        ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] == c.MAIN else (1 if cmap[h] == c.SECOND else 0))
+        cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
+        ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[h] == c.SECOND else 0))
 
         if can_trend and len(df_c) > 1:
             sns.regplot(
@@ -2226,8 +2266,10 @@ class Plots:
         decimals: int = 1,
         xlim: tuple[float, float] = (-3.0, 3.0),
         resolution: int = 200,
+        pos: Any = None,
+        neg: Any = None,
     ) -> Axes:
-        """Curva com hierarquia de espessura, brilho no ML, area gradiente e suporte a funcoes, dicts, wide e long."""
+        """Curva com hierarquia de espessura, brilho no ML, area gradiente, `pos`/`neg` (subida/queda) e suporte a funcoes, dicts, wide e long."""
         c = self._ctx
         bg = c._surface_bg(ax)
 
@@ -2238,7 +2280,7 @@ class Plots:
             return self.lineplot(
                 ax, xs_fn, ys_fn, main=main, second=second, smooth=False, area=area,
                 base_area=base_area, label=label, label_dy=label_dy, role=role,
-                direct_values=direct_values, kind=kind, decimals=decimals,
+                direct_values=direct_values, kind=kind, decimals=decimals, pos=pos, neg=neg,
             )
 
         # Suporte a dicionario multi-serie `{'Serie A': [...], 'Serie B': [...]}`
@@ -2252,7 +2294,7 @@ class Plots:
             res = self.lineplot(
                 ax, pd.DataFrame(rows), x="_x", y="_y", hue="_hue", main=main, second=second,
                 smooth=smooth, area=area, base_area=base_area, agg=agg,
-                direct_values=direct_values, kind=kind, decimals=decimals,
+                direct_values=direct_values, kind=kind, decimals=decimals, pos=pos, neg=neg,
             )
             ax.set_ylabel("")
             return res
@@ -2263,7 +2305,7 @@ class Plots:
             res = self.lineplot(
                 ax, long_df, x=x_col, y=val_col, hue=var_col, main=main, second=second,
                 smooth=smooth, area=area, base_area=base_area, agg=agg,
-                direct_values=direct_values, kind=kind, decimals=decimals,
+                direct_values=direct_values, kind=kind, decimals=decimals, pos=pos, neg=neg,
             )
             ax.set_ylabel("")
             return res
@@ -2289,7 +2331,7 @@ class Plots:
                     return self.lineplot(
                         ax, data, x=None, y=num_cols, main=main, second=second,
                         smooth=smooth, area=area, base_area=base_area, agg=agg,
-                        direct_values=direct_values, kind=kind, decimals=decimals,
+                        direct_values=direct_values, kind=kind, decimals=decimals, pos=pos, neg=neg,
                     )
             if x is None and y is not None:
                 df_idx = data.copy()
@@ -2319,20 +2361,27 @@ class Plots:
                 if not x_is_cat:
                     serie = serie.sort_index()
                 xs = [x_map[k] for k in serie.index] if x_is_cat else serie.index.to_numpy()
-                r = "main" if main is True else ("base" if main is False else ("second" if second is True else (role or "main")))
+                r = None if (pos is True or neg is True) else ("main" if main is True else ("base" if main is False else ("second" if second is True else (role or "main"))))
                 self.lineplot(
-                    ax, xs, serie.values, role=r, smooth=smooth, area=area,
+                    ax, xs, serie.values, main=main, second=second, role=r, smooth=smooth, area=area,
                     base_area=base_area, label=label, label_dy=label_dy,
-                    direct_values=direct_values, kind=kind, decimals=decimals,
+                    direct_values=direct_values, kind=kind, decimals=decimals, pos=pos, neg=neg,
                 )
             else:
                 hues = list(dict.fromkeys(df_l[hue].dropna()))
-                cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
-                has_explicit_focus = (main is not None) or (second is not None)
-                ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] == c.MAIN else (1 if cmap[h] == c.SECOND else 0))
                 piv = df_l.pivot_table(
                     index=x, columns=hue, values=y, aggfunc=agg, sort=(not x_is_cat), observed=False
                 ).reindex(x_vals)
+                hue_deltas = []
+                for h in hues:
+                    s_h = piv[h].dropna() if h in piv.columns else pd.Series(dtype=float)
+                    hue_deltas.append(float(s_h.iloc[-1] - s_h.iloc[0]) if len(s_h) >= 2 else 0.0)
+                cmap = c._palette_map(
+                    hues, main=main, second=second, auto_cycle=True,
+                    pos=pos, neg=neg, values=hue_deltas, signed_values=True,
+                )
+                has_explicit_focus = any(v is not None and v is not False for v in (main, second, pos, neg))
+                ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[h] == c.SECOND else 0))
 
                 piv_vals = piv.to_numpy(dtype=float)
                 piv_floor = float(np.nanmin(piv_vals)) if np.any(np.isfinite(piv_vals)) else 0.0
@@ -2347,16 +2396,20 @@ class Plots:
                         continue
                     xs_h = np.arange(len(x_vals))[piv[h].notna()] if x_is_cat else ys.index.to_numpy()
                     col = cmap[h]
-                    r = ("main" if col == c.MAIN else ("second" if col == c.SECOND else "base")) if has_explicit_focus else col
+                    if has_explicit_focus:
+                        r = "pos" if col == c.POS else ("neg" if col == c.NEG else ("main" if col == c.MAIN else ("second" if col == c.SECOND else "base")))
+                    else:
+                        r = col
+                    is_hero_r = r in ("main", "pos", "neg")
                     self.lineplot(
                         ax, xs_h, ys.values, role=r, smooth=smooth,
-                        area=(area and (r == "main" or col == c.MAIN)), base_area=eff_base_area, label="",
+                        area=(area and (is_hero_r or col == c.MAIN)), base_area=eff_base_area, label="",
                     )
                     x_end_num = float(mdates.date2num(pd.Timestamp(xs_h[-1]))) if x_is_dt else float(xs_h[-1])
-                    dot_s = 50 if r == "main" else (36 if r == "second" else (24 if r == "base" else 42))
+                    dot_s = 50 if is_hero_r else (36 if r == "second" else (24 if r == "base" else 42))
                     c._draw_styled_marker(
                         ax, [x_end_num], [float(ys.values[-1])], color=col,
-                        size=dot_s, bg=bg, role=r if r in ("main", "second", "base") else "second", zorder=6,
+                        size=dot_s, bg=bg, role="main" if is_hero_r else (r if r in ("second", "base") else "second"), zorder=6,
                     )
                     finais.append((float(ys.values[-1]), x_end_num, str(h), col, r, float(ys.values[0])))
 
@@ -2433,6 +2486,12 @@ class Plots:
 
         if role is not None:
             eff_role = role
+        elif pos is True and neg is True:
+            eff_role = "pos" if (len(y_arr) >= 2 and float(y_arr[-1]) >= float(y_arr[0])) else "neg"
+        elif pos is True:
+            eff_role = "pos"
+        elif neg is True:
+            eff_role = "neg"
         elif main is True:
             eff_role = "main"
         elif main is False:
@@ -2442,9 +2501,9 @@ class Plots:
         else:
             eff_role = "main"
 
-        lws = {"main": 3.2, "second": 2.3, "base": 1.6}
-        alphas = {"main": 0.98, "second": 0.90, "base": 0.68}
-        zorders = {"main": 5, "second": 4, "base": 3}
+        lws = {"main": 3.2, "pos": 3.2, "neg": 3.2, "second": 2.3, "base": 1.6}
+        alphas = {"main": 0.98, "pos": 0.98, "neg": 0.98, "second": 0.90, "base": 0.68}
+        zorders = {"main": 5, "pos": 5, "neg": 5, "second": 4, "base": 3}
         col = c._resolve_color(eff_role, c.MAIN)
         lw = lws.get(eff_role, 2.3)
         al = alphas.get(eff_role, 0.92)
@@ -2471,8 +2530,8 @@ class Plots:
                     max_alpha=0.26 if c.preset == "ml" else 0.22, min_alpha=0.01, zorder=2,
                 )
         if label:
-            dot_s = 48 if eff_role == "main" else (34 if eff_role == "second" else 24)
-            c._draw_styled_marker(ax, [xa[-1]], [y_arr[-1]], color=col, size=dot_s, bg=bg, role=eff_role, zorder=6)
+            dot_s = 48 if eff_role in ("main", "pos", "neg") else (34 if eff_role == "second" else 24)
+            c._draw_styled_marker(ax, [xa[-1]], [y_arr[-1]], color=col, size=dot_s, bg=bg, role="main" if eff_role in ("main", "pos", "neg") else eff_role, zorder=6)
             lbl_txt = f"{label}  ({c._fmt_num(float(y_arr[-1]), kind=kind, decimals=decimals)})" if direct_values else label
             ax.text(
                 xa[-1], y_arr[-1], lbl_txt, transform=ax.transData + c._pt(ax.figure, 8, label_dy),
@@ -2508,6 +2567,8 @@ class Plots:
         hue: str | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         stacked: bool = True,
         smooth: bool = True,
         gradient: bool | None = None,
@@ -2629,7 +2690,8 @@ class Plots:
                 )
 
         names = list(series_map.keys())
-        cmap = c._palette_map(names, main=main, second=second, auto_cycle=True)
+        series_sums = [float(np.nansum(series_map[k])) for k in names]
+        cmap = c._palette_map(names, main=main, second=second, auto_cycle=True, pos=pos, neg=neg, values=series_sums)
         can_pchip = smooth and len(xa) >= 3 and np.all(np.diff(xa) > 0)
         xs = np.linspace(xa.min(), xa.max(), 320) if can_pchip else xa
         smooth_series = {k: (PchipInterpolator(xa, arr)(xs) if can_pchip else arr) for k, arr in series_map.items()}
@@ -2689,7 +2751,8 @@ class Plots:
                 for lx, ly, lname, lcol, _ in placed_labels:
                     rel_x = (lx - x_lo_a) / x_sp_a
                     ha_a, dx_a = ("left", 8) if rel_x < 0.14 else (("right", -8) if rel_x > 0.86 else ("center", 0))
-                    txt_c = contrast_text_color(lcol, light="#FFFFFF", dark=c.TEXT) if c.preset != "blue" else "#FFFFFF"
+                    dark_ink_a = c.BACK if c.style.get("is_dark", False) else c.TEXT
+                    txt_c = contrast_text_color(lcol, light="#FFFFFF", dark=dark_ink_a) if c.preset != "blue" else "#FFFFFF"
                     pill = dict(facecolor=lcol, edgecolor="none", pad=1.8, alpha=0.72) if hatch_negative else None
                     ax.text(
                         lx, ly, lname, transform=ax.transData + c._pt(ax.figure, dx_a, 0),
@@ -2699,7 +2762,7 @@ class Plots:
             elif len(names) > 1:
                 c._sort_hue_legend(ax, cmap)
         else:
-            ordem = sorted(names, key=lambda k: 2 if cmap[k] == c.MAIN else (1 if cmap[k] == c.SECOND else 0))
+            ordem = sorted(names, key=lambda k: 2 if cmap[k] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[k] == c.SECOND else 0))
             for i, name in enumerate(ordem):
                 ys = smooth_series[name]
                 col = cmap[name]
@@ -2747,6 +2810,8 @@ class Plots:
         order: Sequence[Any] | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         overlap: float = 0.55,
         show_median: bool = True,
         show_counts: bool = False,
@@ -2840,8 +2905,8 @@ class Plots:
         xs = np.linspace(x_lo - span * 0.06, x_hi + span * 0.06, 280)
 
         n_cats = len(cats)
-        auto_cmap = c._palette_map(cats, main=main, second=second, auto_cycle=False)
-        use_series_gradient = main is None and second is None
+        auto_cmap = c._palette_map(cats, main=main, second=second, auto_cycle=False, pos=pos, neg=neg)
+        use_series_gradient = all(v is None or v is False for v in (main, second, pos, neg))
         cm_terrain = c._cmap("sequential")
         ridge_scale = 1.0 + max(0.0, float(overlap))
 
@@ -2941,10 +3006,12 @@ class Plots:
         order: Sequence[Any] | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         threshold: float | str | None = None,
         threshold_label: str = "Média",
-        above_color: str = "second",
-        below_color: str = "main",
+        above_color: str | None = None,
+        below_color: str | None = None,
         marker_size: float = 38.0,
         orient: str | None = None,
     ) -> Axes:
@@ -3026,13 +3093,16 @@ class Plots:
             else:
                 thr_val = float(threshold)
 
-        col_above = c._resolve_color(above_color, c.SECOND)
-        col_below = c._resolve_color(below_color, c.MAIN)
-        cat_cmap = c._palette_map(cats, main=main, second=second, auto_cycle=False) if (main is not None or second is not None) else None
+        default_above = c.POS if pos is True else c.SECOND
+        default_below = c.NEG if neg is True else c.MAIN
+        col_above = c._resolve_color(above_color, default_above)
+        col_below = c._resolve_color(below_color, default_below)
+        has_cat_hl = any(v is not None and v is not False for v in (main, second, pos, neg))
+        cat_cmap = c._palette_map(cats, main=main, second=second, auto_cycle=False, pos=pos, neg=neg) if has_cat_hl else None
         hue_cmap = None
         if hue is not None and thr_val is None:
             hues = list(dict.fromkeys(df_s[hue].dropna()))
-            hue_cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True)
+            hue_cmap = c._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
 
         n_cats = len(cats)
         scale_rx = 0.0145 * max(1.0, n_cats / 8.0)
@@ -3106,10 +3176,10 @@ class Plots:
                         color=c.TEXT, bbox=pill, zorder=7,
                     )
 
-        pos = np.arange(n_cats, dtype=float)
+        cat_pos = np.arange(n_cats, dtype=float)
         single_blank = (n_cats == 1 and cats[0] == "")
         if ori == "v":
-            ax.set_xticks([] if single_blank else pos)
+            ax.set_xticks([] if single_blank else cat_pos)
             if not single_blank:
                 ax.set_xticklabels([str(ct) for ct in cats])
                 ax._ep_x_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
@@ -3118,7 +3188,7 @@ class Plots:
             if num_col not in ("_val", "_a", "_b"):
                 ax.set_ylabel(str(num_col))
         else:
-            ax.set_yticks([] if single_blank else pos)
+            ax.set_yticks([] if single_blank else cat_pos)
             if not single_blank:
                 ax.set_yticklabels([str(ct) for ct in cats])
                 ax._ep_y_cat_map = {str(ct): float(i) for i, ct in enumerate(cats)}
@@ -3152,6 +3222,8 @@ class Plots:
         order: Sequence[Any] | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         show_delta: bool = True,
         delta_kind: str = "pct",
         kind: str = "num",
@@ -3253,8 +3325,13 @@ class Plots:
 
         lbls = list(labels) if labels is not None else default_lbls
         bar_mode = style if style is not None else ("dot" if c.preset == "ml" else "bar")
-        has_hl = main is not None or second is not None
-        cmap = c._palette_map(cats, main=main, second=second) if has_hl else {ct: c.SECOND for ct in cats}
+        has_hl = any(v is not None and v is not False for v in (main, second, pos, neg))
+        deltas_db = (v_end - v_start).tolist()
+        cmap = (
+            c._palette_map(cats, main=main, second=second, pos=pos, neg=neg, values=deltas_db, signed_values=True)
+            if has_hl
+            else {ct: c.SECOND for ct in cats}
+        )
 
         ax.set_axisbelow(True)
         ax.xaxis.grid(
@@ -3358,6 +3435,8 @@ class Plots:
         order: Sequence[Any] | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         label_pos: str = "below",
         bar_height: float = 0.56,
         top_axis: bool = True,
@@ -3413,11 +3492,11 @@ class Plots:
 
         if grp_col is not None:
             groups = list(dict.fromkeys(df_g[grp_col].dropna()))
-            cmap = c._palette_map(groups, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(groups, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             row_cols = [cmap[g] for g in df_g[grp_col]]
         else:
             tasks_list = list(df_g[task_col])
-            cmap = c._palette_map(tasks_list, main=main, second=second, auto_cycle=True)
+            cmap = c._palette_map(tasks_list, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
             row_cols = [cmap[t] for t in tasks_list]
 
         ax.set_axisbelow(True)
@@ -3453,7 +3532,8 @@ class Plots:
                     fontweight="bold" if role == "main" else "normal", color=c.TEXT if role != "base" else c.LABEL, zorder=6,
                 )
             elif label_pos == "inside":
-                txt_col = contrast_text_color(col, light="#FFFFFF", dark=c.TEXT)
+                dark_ink_g = c.BACK if c.style.get("is_dark", False) else c.TEXT
+                txt_col = contrast_text_color(col, light="#FFFFFF", dark=dark_ink_g)
                 ax.text(s_v + dur / 2.0, yp, t_name, ha="center", va="center", fontfamily=c.FONT_LEGEND, fontsize=8.3, fontweight="bold", color=txt_col, zorder=6)
 
         if label_pos == "left":
@@ -3509,6 +3589,8 @@ class Plots:
         hue: str | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         rmax: float | None = None,
         rings: int = 4,
         show_values: bool = True,
@@ -3601,8 +3683,8 @@ class Plots:
             ax.text(lx, ly, cat, ha=ha, va=va, fontfamily=c.FONT_AXIS, fontsize=8.8, fontweight="bold", color=c.TEXT, zorder=6)
 
         names = list(series_dict.keys())
-        cmap = c._palette_map(names, main=main, second=second, auto_cycle=True)
-        ordem = sorted(names, key=lambda s: 2 if cmap[s] == c.MAIN else (1 if cmap[s] == c.SECOND else 0))
+        cmap = c._palette_map(names, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
+        ordem = sorted(names, key=lambda s: 2 if cmap[s] in (c.MAIN, c.POS, c.NEG) else (1 if cmap[s] == c.SECOND else 0))
 
         for i, s_name in enumerate(ordem):
             vals = np.clip(series_dict[s_name], 0.0, r_top)
@@ -3635,7 +3717,7 @@ class Plots:
             cmap_str = {str(k): v for k, v in cmap.items()}
             pares = sorted(
                 zip(handles, leg_labels),
-                key=lambda t: 0 if cmap_str.get(str(t[1])) == c.MAIN else (1 if cmap_str.get(str(t[1])) == c.SECOND else 2),
+                key=lambda t: 0 if cmap_str.get(str(t[1])) in (c.MAIN, c.POS, c.NEG) else (1 if cmap_str.get(str(t[1])) == c.SECOND else 2),
             )
             c._style_hue_legend(ax, handles=[p[0] for p in pares], labels=[p[1] for p in pares], loc="upper center")
 
@@ -3779,6 +3861,8 @@ class Plots:
         main: Any = None,
         second: Any = None,
         *,
+        pos: Any = None,
+        neg: Any = None,
         center_text: str = "",
         center_sub: str = "",
         kind: str = "pct",
@@ -3796,7 +3880,7 @@ class Plots:
         if total <= 0:
             raise ValueError("Os valores para `donut` devem ter soma positiva.")
 
-        cmap = c._palette_map(cats, main=main, second=second, auto_cycle=True)
+        cmap = c._palette_map(cats, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
         cols = [cmap[ct] for ct in cats]
 
         wedges, _ = ax.pie(
@@ -3868,6 +3952,8 @@ class Plots:
         order: Sequence[Any] | None = None,
         main: Any = None,
         second: Any = None,
+        pos: Any = None,
+        neg: Any = None,
         kind: str = "pct",
         decimals: int = 0,
         rounded: bool | None = None,
@@ -3889,7 +3975,7 @@ class Plots:
         vals_s = [p[1] for p in pairs]
         total = float(sum(vals_s))
 
-        cmap = c._palette_map(cats_s, main=main, second=second, auto_cycle=True)
+        cmap = c._palette_map(cats_s, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
         rects = _squarify_layout(vals_s, 0.0, 0.0, 1.0, 1.0)
         use_round = (c.preset != "blue") if rounded is None else bool(rounded)
         r_size = 0.025 if radius is None else min(float(radius) / 360.0, 0.06)
@@ -3913,7 +3999,8 @@ class Plots:
                 r_eff = min(r_size, pw * 0.16, ph * 0.16) if use_round else 0.0
                 bs = f"round,pad=0.0,rounding_size={r_eff}" if r_eff > 0 else "square,pad=0.0"
                 patch = FancyBboxPatch((px, py), pw, ph, boxstyle=bs, facecolor=col, alpha=0.95 if role != "base" else 0.76, edgecolor="none", zorder=3)
-                txt_col = contrast_text_color(col, light="#FFFFFF", dark=c.TEXT)
+                dark_ink_t = c.BACK if c.style.get("is_dark", False) else c.TEXT
+                txt_col = contrast_text_color(col, light="#FFFFFF", dark=dark_ink_t)
 
             ax.add_patch(patch)
 
@@ -3992,7 +4079,7 @@ class Plots:
                 pts = np.asarray(path, dtype=float)
                 px, py = pts[:, 0], pts[:, 1]
 
-            default_pcol = "#FC6255" if c.preset == "ml" else c.MAIN
+            default_pcol = "#FC6255" if c.preset == "ml" else ("#FFBE00" if c.preset in ("amil", "amil-dark") else c.MAIN)
             pcol = c._resolve_color(path_color, default_pcol)
             c._draw_glow_line(ax, px, py, color=pcol, linewidth=2.3, alpha=0.98, zorder=6)
 
@@ -4082,7 +4169,7 @@ class Plots:
             stride = max(1, Xn.shape[0] // 22)
             segs_s = [np.column_stack([us[r_i, :], vs[r_i, :]]) for r_i in range(0, Xn.shape[0], stride)]
             segs_s.extend(np.column_stack([us[:, c_i], vs[:, c_i]]) for c_i in range(0, Xn.shape[1], stride))
-            w_col = "#FFFFFF" if c.preset != "times" else c.LABEL
+            w_col = "#FFFFFF" if c.style.get("is_dark", False) else c.LABEL
             ax.add_collection(LineCollection(segs_s, colors=w_col, linewidths=0.45, alpha=0.22, zorder=1))
             mid_r, mid_c = Xn.shape[0] // 2, Xn.shape[1] // 2
             c_slice_1 = "#E056A0" if c.preset == "ml" else c.MAIN
@@ -4153,7 +4240,7 @@ class Plots:
             pyn = (py - y_lo) / y_span * 2.0 - 1.0
             pzn = (pz - z_lo) / z_span * 0.88 + 0.025
             pu, pv, _ = _project(pxn, pyn, pzn)
-            default_pcol = "#FC6255" if c.preset == "ml" else c.MAIN
+            default_pcol = "#FC6255" if c.preset == "ml" else ("#FFBE00" if c.preset in ("amil", "amil-dark") else c.MAIN)
             pcol = c._resolve_color(path_color, default_pcol)
             c._draw_glow_line(ax, pu, pv, color=pcol, linewidth=2.4, alpha=0.98, zorder=6)
             c._draw_styled_marker(ax, [pu[-1]], [pv[-1]], color=pcol, size=72, bg=c._surface_bg(ax), role="main", zorder=7)
@@ -4185,22 +4272,25 @@ class Plots:
         delta_color: str | None = None,
         subtitle: str = "",
         color: str = "main",
+        pos: bool = False,
+        neg: bool = False,
         kind: str | None = None,
         decimals: int = 2,
         rounded: bool | None = None,
         radius: float | None = None,
     ) -> Axes:
-        """Cria um card de metrica (editorial no `times`, title-block no `blue` ou dark glow no `ml`)."""
+        """Cria um card de metrica adaptado ao preset (`times`, `blue`, `ml`, `amil`, `amil-dark`); aceita `pos=True`/`neg=True`."""
         c = self._ctx
         ax._ep_is_card_panel = True
         use_round = bool(c.style.get("card_rounded_default", True)) if rounded is None else bool(rounded)
+        eff_color = "pos" if pos else ("neg" if neg else color)
         spec = dict(
             value=value,
             label=label,
             delta=delta,
             delta_color=delta_color,
             subtitle=subtitle,
-            color=color,
+            color=eff_color,
             kind=kind,
             decimals=decimals,
             rounded=use_round,

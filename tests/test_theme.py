@@ -103,17 +103,33 @@ def test_theme_isolation_between_instances():
     assert ax_a.get_facecolor()[:3] != ax_b.get_facecolor()[:3]
 
 
-def test_presets_times_blue_and_ml_and_overrides():
-    assert set(PRESETS.keys()) == {"times", "blue", "ml"}
+def test_presets_times_blue_ml_and_amil_and_overrides():
+    assert set(PRESETS.keys()) == {"times", "blue", "ml", "amil", "amil-dark"}
     assert DEFAULT_PRESET == "times"
 
-    for name in ("times", "blue", "ml"):
+    for name in ("times", "blue", "ml", "amil", "amil-dark"):
         fp_pos = FolioPlots(name)
         fp_kw = FolioPlots(preset=name.upper())
         assert fp_pos.preset == name
         assert fp_kw.preset == name
         assert fp_pos.colors == PRESETS[name]["colors"]
         assert fp_kw.colors == PRESETS[name]["colors"]
+        assert fp_pos.rounded is False
+        assert fp_pos.POS == PRESETS[name]["colors"]["pos"]
+        assert fp_pos.NEG == PRESETS[name]["colors"]["neg"]
+        fig_s, ax_s = fp_pos.figure()
+        assert ax_s._ep_panel_rounded is False
+        assert fig_s._ep_panel_cards is False
+        fp_pos.figure.close(fig_s)
+
+    # Alias com underscore aceito para amil-dark
+    fp_dark_alias = FolioPlots("amil_dark")
+    assert fp_dark_alias.preset == "amil-dark"
+    assert fp_dark_alias.BACK == "#0F0D59"
+    assert fp_dark_alias.MAIN == "#00ADFF"
+    assert fp_dark_alias.SECOND == "#7A5CFF"
+    assert fp_dark_alias.TEXT == "#FFFFFF"
+    assert fp_dark_alias.LABEL == "#CADCFC"
 
     # Override pontual sobre preset nao altera as demais cores do preset
     fp_blue_custom = FolioPlots("blue", second="#FFD166", texture=False)
@@ -128,6 +144,16 @@ def test_presets_times_blue_and_ml_and_overrides():
     assert fp_ml_custom.MAIN == "#FF6B6B"
     assert fp_ml_custom.BACK == PRESETS["ml"]["colors"]["back"]
     assert fp_ml_custom.SECOND == PRESETS["ml"]["colors"]["second"]
+
+    fp_amil = FolioPlots("amil")
+    assert fp_amil.BACK == "#FFFFFF"
+    assert fp_amil.MAIN == "#461BFF"
+    assert fp_amil.SECOND == "#00ADFF"
+    assert fp_amil.TEXT == "#0F0D59"
+    assert fp_amil.LABEL == "#6B6B85"
+    assert fp_amil.LINE == "#E3E5F2"
+    assert fp_amil.POS == "#00D694"
+    assert fp_amil.NEG == "#E2344A"
 
 
 def test_invalid_parameters_raise_clear_errors():

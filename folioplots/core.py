@@ -60,6 +60,8 @@ class FolioPlots:
         neutral: str | None = None,
         text: str | None = None,
         label: str | None = None,
+        pos: str | None = None,
+        neg: str | None = None,
         font: str | Sequence[str] | None = None,
         font_title: str | Sequence[str] | None = None,
         font_subtitle: str | Sequence[str] | None = None,
@@ -99,6 +101,8 @@ class FolioPlots:
             neutral=neutral,
             text=text,
             label=label,
+            pos=pos,
+            neg=neg,
         )
         fonts = build_fonts(
             self.preset,
@@ -123,6 +127,8 @@ class FolioPlots:
         self.NEUTRAL = self.colors["neutral"]
         self.TEXT = self.colors["text"]
         self.LABEL = self.colors["label"]
+        self.POS = self.colors["pos"]
+        self.NEG = self.colors["neg"]
 
         self.BG = self.BACK
         self.GRID = self.LINE
@@ -192,6 +198,10 @@ class FolioPlots:
                 "text": self.TEXT,
                 "title": self.TEXT,
                 "label": self.LABEL,
+                "pos": self.POS,
+                "positive": self.POS,
+                "neg": self.NEG,
+                "negative": self.NEG,
             }
             return lookup.get(color.strip().lower(), color)
         return color
@@ -208,28 +218,82 @@ class FolioPlots:
         main: Any = None,
         second: Any = None,
         auto_cycle: bool = False,
+        pos: Any = None,
+        neg: Any = None,
+        values: Sequence[float] | None = None,
+        signed_values: bool = False,
     ) -> dict[Any, str]:
         cats = list(dict.fromkeys(items))
-        if main is None and second is None and auto_cycle:
+        pos_flag = pos is True
+        neg_flag = neg is True
+        pos_names = None if isinstance(pos, bool) else pos
+        neg_names = None if isinstance(neg, bool) else neg
+
+        has_explicit = any(
+            v is not None and v is not False
+            for v in (main, second, pos, neg)
+        )
+        if not has_explicit and auto_cycle:
             ciclo = list(self.series) if self.series else [self.MAIN, self.SECOND, self.BASE, self.LABEL]
             return {k: ciclo[i % len(ciclo)] for i, k in enumerate(cats)}
+
         scalar_types = (str, int, float, bool, np.number, np.bool_)
-        m = {main} if isinstance(main, scalar_types) else set(main or [])
-        s = {second} if isinstance(second, scalar_types) else set(second or [])
+        m = {main} if (isinstance(main, scalar_types) and not isinstance(main, bool)) else (set(main) if (main is not None and not isinstance(main, bool)) else set())
+        s = {second} if (isinstance(second, scalar_types) and not isinstance(second, bool)) else (set(second) if (second is not None and not isinstance(second, bool)) else set())
+        p_set = {pos_names} if isinstance(pos_names, scalar_types) else set(pos_names or [])
+        n_set = {neg_names} if isinstance(neg_names, scalar_types) else set(neg_names or [])
         m_str = {str(v) for v in m}
         s_str = {str(v) for v in s}
+        p_str = {str(v) for v in p_set}
+        n_str = {str(v) for v in n_set}
+
+        val_by_cat: dict[Any, float] = {}
+        has_pos_v = False
+        has_neg_v = False
+        if values is not None and len(values) == len(items):
+            for k, v in zip(items, values):
+                if k not in val_by_cat:
+                    fv = float(v)
+                    val_by_cat[k] = fv
+                    if np.isfinite(fv):
+                        if fv > 0:
+                            has_pos_v = True
+                        elif fv < 0:
+                            has_neg_v = True
+        use_sign_split = bool(val_by_cat) and (signed_values or (has_pos_v and has_neg_v) or (pos_flag and neg_flag))
 
         def _pick(k: Any) -> str:
             if k in m or str(k) in m_str:
                 return self.MAIN
             if k in s or str(k) in s_str:
                 return self.SECOND
+            if k in p_set or str(k) in p_str:
+                return self.POS
+            if k in n_set or str(k) in n_str:
+                return self.NEG
+            if pos_flag or neg_flag:
+                if use_sign_split and k in val_by_cat:
+                    fv = val_by_cat[k]
+                    if np.isfinite(fv):
+                        if pos_flag and fv > 0:
+                            return self.POS
+                        if neg_flag and fv < 0:
+                            return self.NEG
+                    return self.BASE
+                if pos_flag and not neg_flag:
+                    return self.POS
+                if neg_flag and not pos_flag:
+                    return self.NEG
+            if main is True:
+                return self.MAIN
+            if second is True:
+                return self.SECOND
             return self.BASE
 
         return {k: _pick(k) for k in cats}
 
     def _color_role(self, col: str) -> str:
-        if col == self.MAIN:
+        if col in (self.MAIN, self.POS, self.NEG):
             return "main"
         if col == self.SECOND:
             return "second"
@@ -349,7 +413,7 @@ class FolioPlots:
         pares = sorted(
             zip(handles, labels),
             key=lambda t: (
-                0 if cmap_str.get(str(t[1])) == self.MAIN else (1 if cmap_str.get(str(t[1])) == self.SECOND else 2)
+                0 if cmap_str.get(str(t[1])) in (self.MAIN, self.POS, self.NEG) else (1 if cmap_str.get(str(t[1])) == self.SECOND else 2)
             ),
         )
         self._style_hue_legend(
@@ -365,11 +429,13 @@ class FolioPlots:
         main: Any = None,
         second: Any = None,
         spread: float = 0.14,
+        pos: Any = None,
+        neg: Any = None,
     ) -> None:
         df_pts = pd.DataFrame({"val": pd.Series(vals).values, "hue": pd.Series(hue_vals).values}).dropna()
         hues = list(dict.fromkeys(df_pts["hue"]))
-        cmap = self._palette_map(hues, main=main, second=second, auto_cycle=True)
-        ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] == self.MAIN else (1 if cmap[h] == self.SECOND else 0))
+        cmap = self._palette_map(hues, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
+        ordem_plot = sorted(hues, key=lambda h: 2 if cmap[h] in (self.MAIN, self.POS, self.NEG) else (1 if cmap[h] == self.SECOND else 0))
 
         rng = np.random.default_rng(42)
         df_pts["jit"] = rng.uniform(-spread, spread, size=len(df_pts))
@@ -396,7 +462,7 @@ class FolioPlots:
         pares = sorted(
             zip(handles, labels),
             key=lambda t: (
-                0 if cmap_str.get(str(t[1])) == self.MAIN else (1 if cmap_str.get(str(t[1])) == self.SECOND else 2)
+                0 if cmap_str.get(str(t[1])) in (self.MAIN, self.POS, self.NEG) else (1 if cmap_str.get(str(t[1])) == self.SECOND else 2)
             ),
         )
         self._style_hue_legend(ax, handles=[p[0] for p in pares], labels=[p[1] for p in pares])

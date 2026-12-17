@@ -1,4 +1,4 @@
-"""theme.py - Presets visuais (times, blue, ml), cores/fontes opcionais e configuracao de alta resolucao."""
+"""theme.py - Presets visuais (times, blue, ml, amil, amil-dark), cores/fontes opcionais e alta resolucao."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ PRESETS: dict[str, dict[str, Any]] = {
             "neutral": "#E8E1D5",  # Centro neutro para heatmaps divergentes
             "text": "#1D1B18",     # Tinta preta editorial de alto contraste
             "label": "#5E5951",    # Cinza grafite quente para eixos, subtitulos e rodape
+            "pos": "#2E7D5B",      # Verde editorial para subida / variacao positiva
+            "neg": "#C83E2B",      # Vermelho editorial para queda / variacao negativa
         },
         "series": [
             "#C83E2B",  # Vermelho editorial
@@ -76,6 +78,8 @@ PRESETS: dict[str, dict[str, Any]] = {
             "neutral": "#275DB8",  # Ponto medio cianotipo
             "text": "#FFFFFF",     # Titulos e numeros em branco puro
             "label": "#C8E0FF",    # Branco azulado suave para eixos e notas tecnicas
+            "pos": "#6EE7B7",      # Menta tecnica para subida / variacao positiva
+            "neg": "#FF8A8A",      # Coral tecnico para queda / variacao negativa
         },
         "series": [
             "#FFFFFF",  # Branco puro
@@ -129,6 +133,8 @@ PRESETS: dict[str, dict[str, Any]] = {
             "neutral": "#1F2633",  # Neutro escuro para heatmaps divergentes
             "text": "#F2EFE6",     # Giz creme claro (capa Welch Labs)
             "label": "#9DA9BC",    # Cinza giz suave para eixos e subtitulos
+            "pos": "#56D99C",      # Esmeralda luminoso para subida / variacao positiva
+            "neg": "#FC6255",      # Coral Welch Labs para queda / variacao negativa
         },
         "series": [
             "#58C4DD",  # Manim Blue
@@ -170,6 +176,116 @@ PRESETS: dict[str, dict[str, Any]] = {
             "footer_rule": True,
         },
     },
+    "amil": {
+        "description": "Padrao corporativo Amil: fundo branco limpo, indigo eletrico (#461BFF), ciano (#00ADFF), esmeralda (#00D694) e marinho profundo (#0F0D59).",
+        "colors": {
+            "main": "#461BFF",     # Indigo eletrico Amil (destaque principal, kickers e foco)
+            "second": "#00ADFF",   # Ciano vibrante Amil (comparacao secundaria)
+            "base": "#C4C7D9",     # Cinza-lavanda suave (contexto silencioso sobre branco)
+            "line": "#E3E5F2",     # Grades sutis, bordas finas e divisorias corporativas
+            "back": "#FFFFFF",     # Fundo branco puro de slide corporativo
+            "card": "#F4F5FB",     # Superficie leve para paineis opcionais ou callouts
+            "neutral": "#ECEEF8",  # Centro neutro frio para heatmaps divergentes e faixas
+            "text": "#0F0D59",     # Azul marinho profundo Amil para titulos e texto principal
+            "label": "#6B6B85",    # Cinza-violeta corporativo para subtitulos, eixos e rodape
+            "pos": "#00D694",      # Verde esmeralda Amil para subida / variacao positiva
+            "neg": "#E2344A",      # Coral-vermelho Amil para queda / variacao negativa
+        },
+        "series": [
+            "#461BFF",  # Indigo eletrico Amil
+            "#00ADFF",  # Ciano vibrante Amil
+            "#00D694",  # Verde esmeralda Amil (automacao / positivo)
+            "#0F0D59",  # Marinho profundo Amil
+            "#FFBE00",  # Ambar Amil (atencao / revisao prioritaria)
+            "#E2344A",  # Coral-vermelho (alerta / glosa / risco)
+        ],
+        "fonts": {
+            "title": ["Amil Typeface", "Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "subtitle": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "legend": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "axis": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+        },
+        "style": {
+            "preset": "amil",
+            "is_dark": False,
+            "spines": ("bottom",),
+            "spine_color_key": "line",
+            "spine_alpha": 1.0,
+            "spine_linewidth": 1.05,
+            "tick_length": 0.0,
+            "tick_width": 0.75,
+            "grid_linestyle": "-",
+            "grid_linewidth": 0.72,
+            "grid_alpha": 0.90,
+            "minor_grid": False,
+            "sheet_frame": False,
+            "paper_texture": None,
+            "bar_style": "clean",
+            "line_glow": False,
+            "line_marker_style": "dot",
+            "header_style": "amil",
+            "subtitle_italic": False,
+            "card_style": "amil",
+            "card_rounded_default": True,
+            "kicker_uppercase": True,
+            "footer_rule": True,
+        },
+    },
+    "amil-dark": {
+        "description": "Padrao corporativo Amil em fundo azul marinho profundo (#0F0D59), ciano vibrante (#00ADFF), indigo luminoso (#7A5CFF) e esmeralda (#00D694).",
+        "colors": {
+            "main": "#00ADFF",     # Ciano vibrante Amil (destaque principal de alto contraste sobre marinho)
+            "second": "#7A5CFF",   # Indigo eletrico luminoso Amil (comparacao secundaria)
+            "base": "#4E4C9A",     # Indigo acinzentado discreto para contexto silencioso
+            "line": "#2E2C86",     # Grades sutis, bordas e divisorias dos slides escuros Amil
+            "back": "#0F0D59",     # Azul marinho profundo oficial Amil (dk1)
+            "card": "#1B1968",     # Superficie elevada de cards dos slides escuros Amil
+            "neutral": "#232175",  # Centro neutro escuro para heatmaps divergentes e faixas
+            "text": "#FFFFFF",     # Titulos e valores em branco puro
+            "label": "#CADCFC",    # Azul-lavanda claro oficial dos slides escuros Amil
+            "pos": "#00D694",      # Verde esmeralda Amil para subida / variacao positiva
+            "neg": "#FF5A6E",      # Coral luminoso para queda / variacao negativa
+        },
+        "series": [
+            "#00ADFF",  # Ciano vibrante Amil
+            "#7A5CFF",  # Indigo eletrico luminoso
+            "#00D694",  # Verde esmeralda Amil
+            "#FFBE00",  # Ambar Amil
+            "#FF5A6E",  # Coral luminoso
+            "#CADCFC",  # Lavanda claro
+        ],
+        "fonts": {
+            "title": ["Amil Typeface", "Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "subtitle": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "legend": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+            "axis": ["Avenir Next", "Verdana", "Arial", "DejaVu Sans", "sans-serif"],
+        },
+        "style": {
+            "preset": "amil-dark",
+            "is_dark": True,
+            "spines": ("bottom",),
+            "spine_color_key": "line",
+            "spine_alpha": 1.0,
+            "spine_linewidth": 1.05,
+            "tick_length": 0.0,
+            "tick_width": 0.75,
+            "grid_linestyle": "-",
+            "grid_linewidth": 0.70,
+            "grid_alpha": 0.80,
+            "minor_grid": False,
+            "sheet_frame": False,
+            "paper_texture": None,
+            "bar_style": "clean",
+            "line_glow": False,
+            "line_marker_style": "dot",
+            "header_style": "amil",
+            "subtitle_italic": False,
+            "card_style": "amil_dark",
+            "card_rounded_default": True,
+            "kicker_uppercase": True,
+            "footer_rule": True,
+        },
+    },
 }
 
 DEFAULT_COLORS: dict[str, str] = dict(PRESETS[DEFAULT_PRESET]["colors"])
@@ -180,12 +296,13 @@ _AVAILABLE_FONTS_CACHE: dict[str, str] | None = None
 
 
 def normalize_preset(preset: str | None) -> str:
-    """Valida e normaliza o nome do preset ('times', 'blue' ou 'ml')."""
+    """Valida e normaliza o nome do preset ('times', 'blue', 'ml', 'amil' ou 'amil-dark')."""
     if preset is None:
         return DEFAULT_PRESET
     if not isinstance(preset, str):
-        raise ValueError(f"Preset invalido: {preset!r}. Use 'times', 'blue' ou 'ml'.")
-    key = preset.strip().lower()
+        valid = ", ".join(f"'{k}'" for k in PRESETS)
+        raise ValueError(f"Preset invalido: {preset!r}. Use {valid}.")
+    key = preset.strip().lower().replace("_", "-")
     if key not in PRESETS:
         valid = ", ".join(f"'{k}'" for k in PRESETS)
         raise ValueError(f"Preset invalido: {preset!r}. Opcoes disponiveis: {valid}.")
@@ -292,6 +409,8 @@ def build_palette(
     neutral: str | None = None,
     text: str | None = None,
     label: str | None = None,
+    pos: str | None = None,
+    neg: str | None = None,
 ) -> tuple[dict[str, str], list[str], bool]:
     """Parte exatamente das cores do preset escolhido e substitui apenas o que o usuario passar."""
     spec = get_preset_spec(preset)
@@ -307,6 +426,8 @@ def build_palette(
         "neutral": neutral,
         "text": text,
         "label": label,
+        "pos": pos,
+        "neg": neg,
     }
     for key, val in overrides.items():
         if val is not None:
@@ -386,6 +507,18 @@ def build_colormaps(
             "fp_blue_seq",
             ["#0D337A", "#1A56B6", "#4B93E6", "#9CD8FF", "#FFFFFF"],
         )
+    elif key == "amil" and not custom_main:
+        # Escala corporativa Amil (lavanda gelo -> ciano -> indigo eletrico -> marinho profundo)
+        seq = LinearSegmentedColormap.from_list(
+            "fp_amil_seq",
+            ["#ECEEF8", "#7AD4FF", "#00ADFF", "#461BFF", "#0F0D59"],
+        )
+    elif key == "amil-dark" and not custom_main:
+        # Escala corporativa Amil Dark (marinho profundo -> indigo -> ciano -> esmeralda)
+        seq = LinearSegmentedColormap.from_list(
+            "fp_amil_dark_seq",
+            ["#1B1968", "#461BFF", "#00ADFF", "#00D694"],
+        )
     else:
         mid_main = blend_colors(neutral, main, 0.50)
         seq = LinearSegmentedColormap.from_list("fp_seq", [neutral, mid_main, main])
@@ -399,6 +532,18 @@ def build_colormaps(
         div = LinearSegmentedColormap.from_list(
             "fp_blue_div",
             ["#0A2963", "#1C52B0", "#5A9BE8", "#B8E3FF", "#FFFFFF"],
+        )
+    elif key == "amil" and not (custom_main or custom_second):
+        # Divergente Amil: azul claro (ciano) <-> neutro lavanda <-> roxo/indigo eletrico
+        div = LinearSegmentedColormap.from_list(
+            "fp_amil_div",
+            ["#00ADFF", "#87D9FF", "#F4F5FB", "#947DFF", "#461BFF"],
+        )
+    elif key == "amil-dark" and not (custom_main or custom_second):
+        # Divergente Amil Dark: ciano luminoso <-> neutro marinho <-> indigo eletrico luminoso
+        div = LinearSegmentedColormap.from_list(
+            "fp_amil_dark_div",
+            ["#00ADFF", "#0E67A8", "#232175", "#4D34C9", "#7A5CFF"],
         )
     else:
         mid_main = blend_colors(neutral, main, 0.50)
@@ -415,6 +560,11 @@ def build_colormaps(
         terrain = LinearSegmentedColormap.from_list(
             "fp_blue_topo",
             ["#0B2C6B", "#1448A8", "#2668CF", "#5DA6F0", "#BFE4FF", "#FFFFFF"],
+        )
+    elif key in ("amil", "amil-dark"):
+        terrain = LinearSegmentedColormap.from_list(
+            "fp_amil_topo",
+            ["#0F0D59", "#461BFF", "#00ADFF", "#00D694"],
         )
     else:
         terrain = LinearSegmentedColormap.from_list(

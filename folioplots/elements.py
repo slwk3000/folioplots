@@ -338,6 +338,7 @@ class Elements:
         base_pt = pad
         is_blue = c.preset == "blue"
         is_ml = c.preset == "ml"
+        is_amil = c.preset in ("amil", "amil-dark")
         sub_italic = "italic" if c.style.get("subtitle_italic", False) else "normal"
 
         if divider:
@@ -385,13 +386,25 @@ class Elements:
                     [x0_fig, x0_fig + accent_w],
                     [y_fig, y_fig],
                     transform=fig.transFigure + c._pt(fig, 0, base_pt),
-                    color=c.MAIN,
+                    color="#461BFF" if c.preset == "amil" else ("#7A5CFF" if c.preset == "amil-dark" else c.MAIN),
                     linewidth=3.0,
                     solid_capstyle="butt",
                     clip_on=False,
                 )
                 fig.add_artist(accent)
                 artists.append(accent)
+                if is_amil:
+                    accent2 = Line2D(
+                        [x0_fig + accent_w, x0_fig + accent_w * 1.50],
+                        [y_fig, y_fig],
+                        transform=fig.transFigure + c._pt(fig, 0, base_pt),
+                        color="#00ADFF",
+                        linewidth=3.0,
+                        solid_capstyle="butt",
+                        clip_on=False,
+                    )
+                    fig.add_artist(accent2)
+                    artists.append(accent2)
             base_pt += 13.0
 
         y_tit = base_pt + (19.5 if subtitle else 2.0)
