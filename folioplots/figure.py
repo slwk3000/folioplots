@@ -128,7 +128,7 @@ class FigureManager:
         """Cria uma figura unica estilizada conforme o preset (para varios paineis, use `board`)."""
         use_rounded = self._ctx.rounded if rounded is None else bool(rounded)
         use_radius = self._ctx.radius if radius is None else float(radius)
-        return create_single_figure(
+        fig, ax = create_single_figure(
             figsize=figsize,
             rounded=use_rounded,
             radius=use_radius,
@@ -138,6 +138,9 @@ class FigureManager:
             style=self._ctx.style,
             texture=self._ctx.texture,
         )
+        if use_rounded or (self._ctx.texture and self._ctx.style.get("paper_texture")):
+            self._ctx.elements._mark_chrome_dirty(fig)
+        return fig, ax
 
     def board(
         self,
@@ -185,6 +188,8 @@ class FigureManager:
         )
         if has_bh:
             self.header(fig, title=title, subtitle=subtitle, kicker=kicker, divider=divider)
+        elif use_rounded or (self._ctx.texture and self._ctx.style.get("paper_texture")):
+            self._ctx.elements._mark_chrome_dirty(fig)
         return fig, axes
 
     def header(
@@ -215,7 +220,7 @@ class FigureManager:
             if fig is not None
             else (plt.gcf() if plt.get_fignums() else None)
         )
-        if target is not None:
+        if target is not None and getattr(target, "_ep_chrome_dirty", True):
             self._ctx.elements._refresh_board_chrome(target)
         plt.show()
 
@@ -233,7 +238,8 @@ class FigureManager:
         out_path = Path(path)
         if out_path.parent and str(out_path.parent) not in ("", "."):
             out_path.parent.mkdir(parents=True, exist_ok=True)
-        self._ctx.elements._refresh_board_chrome(target_fig)
+        if getattr(target_fig, "_ep_chrome_dirty", True):
+            self._ctx.elements._refresh_board_chrome(target_fig)
         target_fig.savefig(
             out_path,
             dpi=int(dpi) if dpi is not None else self._ctx.save_dpi,

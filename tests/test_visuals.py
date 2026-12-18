@@ -169,3 +169,109 @@ def test_pos_neg_semantic_highlighting_across_charts(tmp_path):
 
     out = fp.figure.save(fig, tmp_path / "pos_neg.png", close=True)
     assert out.exists() and out.stat().st_size > 10_000
+
+
+def test_unified_outer_rails_and_row_header_alignment(tmp_path):
+    """Board header, divisoria, linha de KPI cards, cabecalhos e rodape compartilham exatamente os mesmos trilhos."""
+    fp = FolioPlots("amil", pt_br=True)
+    fig, axes = fp.figure.board(
+        [3, 2],
+        height_ratios=[0.38, 1.0],
+        figsize=(14.0, 8.2),
+        title="Alinhamento Unificado",
+        subtitle="Todos os elementos nos mesmos trilhos",
+        kicker="GRADE",
+    )
+    fp.plots.card(axes[0], "1,09 mi", label="Volume", delta="+8,4%", subtitle="mensal")
+    fp.plots.card(axes[1], "R$ 68 mi", label="Valor", delta="-3,1%", subtitle="risco", color="second")
+    fp.plots.card(axes[2], "63,4%", label="Taxa", delta="+4,2 pp", subtitle="media", pos=True)
+
+    corr = pd.DataFrame([[1.0, 0.6], [0.6, 1.0]], index=["A", "B"], columns=["A", "B"])
+    fp.plots.heatmap(axes[3], corr, triangular=True)
+    fp.elements.header(axes[3], "Heatmap", "Subtitulo esquerdo", kicker="ESQ")
+
+    gantt_df = pd.DataFrame({"tarefa": ["Fase 1", "Fase 2"], "inicio": [0, 3], "fim": [4, 8]})
+    fp.plots.gantt(axes[4], gantt_df, task="tarefa", start="inicio", end="fim", top_axis=True)
+    fp.elements.header(axes[4], "Gantt", "Subtitulo direito", kicker="DIR")
+
+    fp.elements.footer(fig, source="Teste", right="Amil")
+    out = fp.figure.save(fig, tmp_path / "aligned_rails.png")
+    assert out.exists()
+
+    # 1. Cabecalhos da mesma linha (heatmap + gantt com top_axis) na mesma baseline Y
+    assert np.isclose(
+        axes[3]._ep_header_texts[0].get_position()[1],
+        axes[4]._ep_header_texts[0].get_position()[1],
+        atol=1e-4,
+    )
+
+    # 2. Linha divisoria do topo e linha do rodape com exatamente o mesmo [x0, x1]
+    bh_rule = fig._ep_board_header_artists[0]
+    ft_rule = fig._ep_footer_artists[0]
+    assert np.allclose(bh_rule.get_xdata(), ft_rule.get_xdata(), atol=1e-4)
+
+    # 3. KPI cards da linha inteira alinhados exatamente ao trilho esquerdo e direito do board
+    dpi = float(fig.dpi)
+    left_card_x0 = axes[0]._ep_metric_card_box_px[0]
+    right_card_x1 = axes[2]._ep_metric_card_box_px[2]
+    rail_x0 = float(fig.transFigure.transform((bh_rule.get_xdata()[0], 0.0))[0])
+    rail_x1 = float(fig.transFigure.transform((bh_rule.get_xdata()[1], 0.0))[0])
+    assert abs(left_card_x0 - rail_x0) < dpi * 0.02
+    assert abs(right_card_x1 - rail_x1) < dpi * 0.02
+    fp.figure.close(fig)
+
+
+def test_apple_continuous_squircle_geometry_and_proportions():
+    """Cantos continuos estilo Apple (G2 squircle) geram curvas cubicas suaves e raios proporcionais."""
+    from matplotlib.path import Path as MplPath
+    from folioplots.shapes import APPLE_SMOOTHING, build_continuous_rounded_path, proportional_radius
+
+    assert proportional_radius(10.0, 20.0, 120.0, role="bar") <= 20.0 * 0.34 + 1e-9
+    assert proportional_radius(14.0, 200.0, 100.0, role="panel") <= 100.0 * 0.16 + 1e-9
+    assert np.isclose(proportional_radius(99.0, 60.0, 6.0, role="pill"), 3.0)
+
+    path = build_continuous_rounded_path(0.0, 0.0, 120.0, 60.0, 12.0, smoothing=APPLE_SMOOTHING)
+    # 4 cantos x 3 segmentos cubicos (9 pontos CURVE4 cada) = 36 codigos CURVE4
+    assert int(np.sum(path.codes == MplPath.CURVE4)) == 36
+    assert path.vertices[:, 0].min() >= -1e-9 and path.vertices[:, 0].max() <= 120.0 + 1e-9
+    assert path.vertices[:, 1].min() >= -1e-9 and path.vertices[:, 1].max() <= 60.0 + 1e-9
+
+
+def test_deferred_chrome_avoids_redundant_canvas_draws(tmp_path, monkeypatch):
+    """Board de 6 paineis deve evitar redesenhos redundantes (<= 2 draws completos ate salvar)."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    calls = 0
+    orig_draw = FigureCanvasAgg.draw
+
+    def _counted_draw(self, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_draw(self, *args, **kwargs)
+
+    monkeypatch.setattr(FigureCanvasAgg, "draw", _counted_draw)
+
+    rng = np.random.default_rng(11)
+    df = pd.DataFrame({
+        "mes": np.tile(["Jan", "Fev", "Mar", "Abr"], 10),
+        "reg": rng.choice(["A", "B", "C"], size=40),
+        "x": rng.normal(50, 10, size=40),
+        "y": rng.normal(80, 15, size=40),
+    })
+    fp = FolioPlots("amil", pt_br=True, rounded=True)
+    fig, axes = fp.figure.board([3, 3], height_ratios=[0.38, 1.0], title="Fast", subtitle="Zero redraws", kicker="PERF")
+    fp.plots.card(axes[0], "1,2 mi", label="K1", delta="+5%")
+    fp.plots.card(axes[1], "R$ 40 mi", label="K2", delta="-2%")
+    fp.plots.card(axes[2], "71%", label="K3", delta="+3 pp")
+    fp.plots.bar(axes[3], df, "reg", "y", main="A", rounded=True)
+    fp.plots.scatterplot(axes[4], df, "x", "y", hue="reg", main="A", ellipse=0.90)
+    fp.plots.lineplot(axes[5], df, "mes", "y", hue="reg", main="A", direct_values=True)
+    fp.elements.header(axes[3], "H1", "S1", kicker="K1")
+    fp.elements.header(axes[4], "H2", "S2", kicker="K2")
+    fp.elements.header(axes[5], "H3", "S3", kicker="K3")
+    fp.elements.footer(fig, source="Bench", right="Amil")
+    # Antes de salvar/exibir, zero rasterizacoes completas devem ter ocorrido
+    assert calls == 0
+    out = fp.figure.save(fig, tmp_path / "fast_board.png", close=True)
+    assert out.exists()
+    assert calls <= 2

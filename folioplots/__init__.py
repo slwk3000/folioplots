@@ -6,7 +6,7 @@ from .figure import FigureManager
 from .plots import Plots
 from .theme import DEFAULT_COLORS, DEFAULT_FONTS, DEFAULT_PRESET, PRESETS
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 __all__ = [
     "FolioPlots",
     "FigureManager",

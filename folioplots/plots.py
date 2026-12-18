@@ -29,16 +29,15 @@ from .inputs import (
     resolve_surface_grid,
 )
 from .layout import normalize_orient
+from .shapes import APPLE_SMOOTHING, ContinuousRoundedRect, make_inch_squircle_patch
 from .theme import blend_colors, contrast_text_color
 
 if TYPE_CHECKING:
     from .core import FolioPlots
 
-_BEZIER_K = 0.5522847498
 
-
-class _RoundedBar(Rectangle):
-    """Barra com cantos externos circularmente arredondados em coordenadas de tela (sem distorcao)."""
+class _RoundedBar(ContinuousRoundedRect):
+    """Barra com cantos externos continuos estilo Apple (G2 squircle) em coordenadas de tela."""
 
     def __init__(
         self,
@@ -51,120 +50,17 @@ class _RoundedBar(Rectangle):
         round_all: bool = False,
         **kwargs: Any,
     ) -> None:
-        super().__init__(xy, width, height, **kwargs)
-        self._ep_orient = orient
-        self._ep_radius_pt = max(0.0, float(radius_pt))
-        self._ep_round_all = bool(round_all)
-
-    def _build_display_path(self, x0: float, y0: float, x1: float, y1: float, r_px: float) -> MplPath:
-        pw = x1 - x0
-        ph = y1 - y0
-        r = min(r_px, pw * 0.48, ph * 0.48)
-        if r <= 0.25:
-            verts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
-            codes = [MplPath.MOVETO, MplPath.LINETO, MplPath.LINETO, MplPath.LINETO, MplPath.CLOSEPOLY]
-            return MplPath(verts, codes)
-
-        if self._ep_round_all:
-            r_bl = r_br = r_tr = r_tl = r
-        elif self._ep_orient == "v":
-            if self.get_height() >= 0:
-                r_bl, r_br, r_tr, r_tl = 0.0, 0.0, r, r
-            else:
-                r_bl, r_br, r_tr, r_tl = r, r, 0.0, 0.0
-        else:
-            if self.get_width() >= 0:
-                r_bl, r_br, r_tr, r_tl = 0.0, r, r, 0.0
-            else:
-                r_bl, r_br, r_tr, r_tl = r, 0.0, 0.0, r
-
-        k = _BEZIER_K
-        verts: list[tuple[float, float]] = [(x0 + r_bl, y0)]
-        codes: list[int] = [MplPath.MOVETO]
-
-        verts.append((x1 - r_br, y0))
-        codes.append(MplPath.LINETO)
-        if r_br > 0:
-            verts.extend([
-                (x1 - r_br * (1.0 - k), y0),
-                (x1, y0 + r_br * (1.0 - k)),
-                (x1, y0 + r_br),
-            ])
-            codes.extend([MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4])
-
-        verts.append((x1, y1 - r_tr))
-        codes.append(MplPath.LINETO)
-        if r_tr > 0:
-            verts.extend([
-                (x1, y1 - r_tr * (1.0 - k)),
-                (x1 - r_tr * (1.0 - k), y1),
-                (x1 - r_tr, y1),
-            ])
-            codes.extend([MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4])
-
-        verts.append((x0 + r_tl, y1))
-        codes.append(MplPath.LINETO)
-        if r_tl > 0:
-            verts.extend([
-                (x0 + r_tl * (1.0 - k), y1),
-                (x0, y1 - r_tl * (1.0 - k)),
-                (x0, y1 - r_tl),
-            ])
-            codes.extend([MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4])
-
-        verts.append((x0, y0 + r_bl))
-        codes.append(MplPath.LINETO)
-        if r_bl > 0:
-            verts.extend([
-                (x0, y0 + r_bl * (1.0 - k)),
-                (x0 + r_bl * (1.0 - k), y0),
-                (x0 + r_bl, y0),
-            ])
-            codes.extend([MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4])
-
-        verts.append((x0 + r_bl, y0))
-        codes.append(MplPath.CLOSEPOLY)
-        return MplPath(verts, codes)
-
-    def draw(self, renderer: Any) -> None:
-        if not self.get_visible():
-            return
-        trans = self.get_data_transform()
-        x, y = self.get_xy()
-        w, h = self.get_width(), self.get_height()
-        p0 = trans.transform((x, y))
-        p1 = trans.transform((x + w, y + h))
-        x0, x1 = min(float(p0[0]), float(p1[0])), max(float(p0[0]), float(p1[0]))
-        y0, y1 = min(float(p0[1]), float(p1[1])), max(float(p0[1]), float(p1[1]))
-        if x1 - x0 <= 0.0 or y1 - y0 <= 0.0:
-            return
-
-        dpi = self.figure.dpi if self.figure is not None else 300.0
-        r_px = self._ep_radius_pt * (dpi / 72.0)
-        path = self._build_display_path(x0, y0, x1, y1, r_px)
-
-        renderer.open_group("patch", self.get_gid())
-        gc = renderer.new_gc()
-        ec = self.get_edgecolor()
-        lw = float(self.get_linewidth() or 0.0)
-        if ec[3] == 0 or lw <= 0:
-            gc.set_linewidth(0.0)
-        else:
-            gc.set_foreground(ec, isRGBA=True)
-            gc.set_linewidth(lw)
-        gc.set_antialiased(self.get_antialiased())
-        hatch = self.get_hatch()
-        if hatch:
-            gc.set_hatch(hatch)
-            if ec[3] > 0:
-                gc.set_hatch_color(ec)
-        self._set_gc_clip(gc)
-
-        fc = self.get_facecolor() if self.get_fill() else None
-        rgb_face = fc if (fc is not None and fc[3] > 0) else None
-        renderer.draw_path(gc, path, mtransforms.IdentityTransform(), rgb_face)
-        gc.restore()
-        renderer.close_group("patch")
+        super().__init__(
+            xy,
+            width,
+            height,
+            orient=orient,
+            radius_pt=radius_pt,
+            round_all=round_all,
+            role="bar",
+            smoothing=APPLE_SMOOTHING,
+            **kwargs,
+        )
 
 
 def _squarify_layout(
@@ -435,7 +331,9 @@ class Plots:
         decimals: int = 2,
         rounded: bool = True,
         radius: float = 10.0,
-    ) -> None:
+        renderer: Any = None,
+        box_in: tuple[float, float, float, float] | None = None,
+    ) -> tuple[float, float, float, float]:
         c = self._ctx
         old = getattr(ax, "_ep_metric_card_artists", [])
         c._remove_artists(old)
@@ -451,16 +349,19 @@ class Plots:
             sp.set_visible(False)
 
         fig = ax.figure
-        fig.canvas.draw()
-        renderer = fig.canvas.get_renderer()
-        ab = ax.get_window_extent(renderer)
-        dpi = fig.dpi
+        rend = c.elements._get_renderer(fig, renderer)
+        dpi = float(fig.dpi)
         inch_trans = c._inch_trans(fig)
-        x0_in = ab.x0 / dpi
-        y0_in = ab.y0 / dpi
-        w_in = max(ab.width / dpi, 0.4)
-        h_in = max(ab.height / dpi, 0.4)
-        r_in = min((float(radius) / 72.0) if rounded else 0.0, w_in * 0.22, h_in * 0.22)
+        if box_in is not None:
+            x0_in, y0_in, w_in, h_in = box_in
+            w_in = max(w_in, 0.4)
+            h_in = max(h_in, 0.4)
+        else:
+            ab = ax.get_window_extent(rend)
+            x0_in = ab.x0 / dpi
+            y0_in = ab.y0 / dpi
+            w_in = max(ab.width / dpi, 0.4)
+            h_in = max(ab.height / dpi, 0.4)
 
         artists: list[Any] = []
         card_style = c.style.get("card_style", "editorial")
@@ -469,22 +370,26 @@ class Plots:
         is_amil = card_style == "amil"
         is_amil_dark = card_style == "amil_dark"
         is_amil_any = is_amil or is_amil_dark
-        if is_blue:
-            r_in = 0.0
-        boxstyle = f"round,pad=0.0,rounding_size={r_in}" if r_in > 0 else "square,pad=0.0"
+        eff_radius_pt = 0.0 if (is_blue or not rounded) else max(float(radius), 9.0)
         card_face = "#FFFFFF" if is_amil else c.CARD
-        bg_patch = FancyBboxPatch(
-            (x0_in, y0_in), w_in, h_in,
-            boxstyle=boxstyle, transform=inch_trans,
-            facecolor=card_face, edgecolor="#FFFFFF" if is_blue else c.LINE,
-            linewidth=1.25 if (is_blue or is_amil_any) else 1.05, zorder=1, clip_on=False,
+        bg_patch = make_inch_squircle_patch(
+            x0_in, y0_in, w_in, h_in, eff_radius_pt,
+            role="card",
+            smoothing=APPLE_SMOOTHING,
+            transform=inch_trans,
+            facecolor=card_face,
+            edgecolor="#FFFFFF" if is_blue else c.LINE,
+            linewidth=1.25 if (is_blue or is_amil_any) else 1.05,
+            zorder=1,
+            clip_on=False,
         )
         fig.add_artist(bg_patch)
         artists.append(bg_patch)
 
-        pad_in = 0.20
+        pad_in = min(0.20, w_in * 0.08, h_in * 0.16)
+        v_scale = max(0.72, min(1.0, h_in / 1.42))
         if is_blue:
-            div_y = y0_in + h_in - 0.42
+            div_y = y0_in + h_in * 0.72
             div_line = Line2D(
                 [x0_in, x0_in + w_in], [div_y, div_y],
                 transform=inch_trans, color="#FFFFFF", linewidth=0.85, alpha=0.72, zorder=2, clip_on=False,
@@ -493,29 +398,32 @@ class Plots:
             artists.append(div_line)
         else:
             bar_w = min(0.75, w_in * 0.24)
-            bar_h = 0.052
+            bar_h = min(0.052, h_in * 0.045)
+            bar_y = y0_in + h_in - max(0.11, h_in * 0.115) - bar_h * 0.5
             if is_ml:
-                glow_bar = Rectangle(
-                    (x0_in + pad_in - 0.02, y0_in + h_in - 0.16), bar_w + 0.04, bar_h + 0.04,
-                    transform=inch_trans, facecolor=accent, alpha=0.20, edgecolor="none", zorder=1.8, clip_on=False,
+                glow_bar = make_inch_squircle_patch(
+                    x0_in + pad_in - 0.018, bar_y - 0.018, bar_w + 0.036, bar_h + 0.036,
+                    99.0, role="pill", transform=inch_trans,
+                    facecolor=accent, alpha=0.20, edgecolor="none", zorder=1.8, clip_on=False,
                 )
                 fig.add_artist(glow_bar)
                 artists.append(glow_bar)
-            bar_patch = Rectangle(
-                (x0_in + pad_in, y0_in + h_in - 0.14), bar_w, bar_h,
-                transform=inch_trans, facecolor=accent, edgecolor="none", zorder=2, clip_on=False,
+            bar_patch = make_inch_squircle_patch(
+                x0_in + pad_in, bar_y, bar_w, bar_h,
+                99.0, role="pill", transform=inch_trans,
+                facecolor=accent, edgecolor="none", zorder=2, clip_on=False,
             )
             fig.add_artist(bar_patch)
             artists.append(bar_patch)
 
         if label:
-            lbl_y = (y0_in + h_in - 0.22) if is_blue else (y0_in + h_in - 0.34)
+            lbl_y = (y0_in + h_in * 0.85) if is_blue else (y0_in + h_in * 0.725)
             lbl_txt = f"[{label.upper()}]" if is_blue else label.upper()
             artists.append(
                 fig.text(
                     x0_in + pad_in, lbl_y, lbl_txt, transform=inch_trans,
                     ha="left", va="center", fontfamily=c.FONT_SUBTITLE,
-                    fontsize=8.2 if is_blue else 8.4, fontweight="bold",
+                    fontsize=(8.0 if is_blue else 8.3) * (0.9 + 0.1 * v_scale), fontweight="bold",
                     color=c.SECOND if is_blue else c.LABEL, zorder=3, parse_math=False,
                 )
             )
@@ -525,16 +433,19 @@ class Plots:
         else:
             val_str = str(value)
 
+        has_bottom_row = bool(delta or subtitle)
+        val_y = y0_in + h_in * (0.455 if has_bottom_row else 0.40)
+        base_val_fs = 24.0 if len(val_str) <= 10 else 19.0
         artists.append(
             fig.text(
-                x0_in + pad_in, y0_in + h_in * 0.46, val_str, transform=inch_trans,
+                x0_in + pad_in, val_y, val_str, transform=inch_trans,
                 ha="left", va="center", fontfamily=c.FONT_TITLE,
-                fontsize=24.5 if len(val_str) <= 10 else 19.5, fontweight="bold",
+                fontsize=base_val_fs * v_scale, fontweight="bold",
                 color=accent if is_amil_any else c.TEXT, zorder=3, parse_math=False,
             )
         )
 
-        if delta or subtitle:
+        if has_bottom_row:
             if delta_color is not None:
                 d_col = c._resolve_color(delta_color, accent)
             elif isinstance(delta, str) and delta.strip().startswith("-"):
@@ -544,28 +455,29 @@ class Plots:
             else:
                 d_col = accent
 
-            y_bot = y0_in + 0.24
+            y_bot = y0_in + max(0.17, h_in * 0.175)
             x_sub_in = x0_in + pad_in
             if delta:
                 t_delta = fig.text(
                     x0_in + pad_in, y_bot, str(delta), transform=inch_trans,
                     ha="left", va="center", fontfamily=c.FONT_LEGEND,
-                    fontsize=9.4, fontweight="bold", color=d_col, zorder=3, parse_math=False,
+                    fontsize=9.2 * (0.88 + 0.12 * v_scale), fontweight="bold", color=d_col, zorder=3, parse_math=False,
                 )
                 artists.append(t_delta)
-                fig.canvas.draw()
-                d_box = t_delta.get_window_extent(fig.canvas.get_renderer())
-                x_sub_in = (d_box.x1 / dpi) + 0.12
+                d_box = t_delta.get_window_extent(rend)
+                x_sub_in = (d_box.x1 / dpi) + 0.11
             if subtitle:
                 artists.append(
                     fig.text(
                         x_sub_in, y_bot, str(subtitle), transform=inch_trans,
                         ha="left", va="center", fontfamily=c.FONT_SUBTITLE,
-                        fontsize=8.5, color=c.LABEL, zorder=3, parse_math=False,
+                        fontsize=8.4 * (0.88 + 0.12 * v_scale), color=c.LABEL, zorder=3, parse_math=False,
                     )
                 )
 
         ax._ep_metric_card_artists = artists
+        ax._ep_metric_card_box_px = (x0_in * dpi, y0_in * dpi, (x0_in + w_in) * dpi, (y0_in + h_in) * dpi)
+        return ax._ep_metric_card_box_px
 
     # ------------------------------------------------------------------
     # 1. BAR (1D, 2D, agrupado, empilhado, normalizado 100%, wide, dict, gradiente, arredondado)
@@ -2003,7 +1915,7 @@ class Plots:
             if can_radial:
                 pad_g = 1.03
                 rx_g, ry_g = rx * pad_g, ry * pad_g
-                grid_n = 180
+                grid_n = 96
                 gx = np.linspace(cx - rx_g, cx + rx_g, grid_n)
                 gy = np.linspace(cy - ry_g, cy + ry_g, grid_n)
                 XX, YY = np.meshgrid(gx, gy)
@@ -2016,7 +1928,7 @@ class Plots:
                 rgba[:, :, 0] = r_col
                 rgba[:, :, 1] = g_col
                 rgba[:, :, 2] = b_col
-                inside = np.clip((1.0 - r_g) / 0.035, 0.0, 1.0)
+                inside = np.clip((1.0 - r_g) / 0.045, 0.0, 1.0)
                 p_exp = 1.15 if e_style == "soft" else 1.10
                 base_f = 0.24 if e_style == "soft" else 0.25
                 radial = base_f + (1.0 - base_f) * (np.clip(1.0 - r_g * r_g, 0.0, 1.0) ** p_exp)
@@ -2026,7 +1938,7 @@ class Plots:
                     extent=(cx - rx_g, cx + rx_g, cy - ry_g, cy + ry_g),
                     origin="lower",
                     aspect="auto",
-                    interpolation="bilinear",
+                    interpolation="bicubic",
                     zorder=zorder,
                 )
                 im.sticky_edges.x[:] = []
@@ -3804,6 +3716,8 @@ class Plots:
         label_pos: str = "below",
         bar_height: float = 0.56,
         top_axis: bool = True,
+        rounded: bool | None = None,
+        radius: float | None = None,
     ) -> Axes:
         """Cronograma Gantt (datas ou intervalos numericos); aceita DataFrame, dict ou arrays e `hue`/`group`."""
         c = self._ctx
@@ -3877,16 +3791,18 @@ class Plots:
         y_coords = [float(n - 1 - i) * step_y for i in range(n)]
         tasks = [str(t) for t in df_g[task_col]]
 
+        use_round_g = (c.preset != "blue") if rounded is None else bool(rounded)
+        gantt_r = min(float(radius) if radius is not None else min(c.radius, 5.5), 7.0)
         for i, (t_name, s_v, e_v, col) in enumerate(zip(tasks, s_nums, e_nums, row_cols)):
             yp = y_coords[i]
             dur = max(e_v - s_v, 0.0)
             role = c._color_role(col)
             if c.preset == "blue":
-                patch = Rectangle((s_v, yp - bar_height / 2.0), dur, bar_height, facecolor=to_rgba(col, 0.25 if role != "base" else 0.12), edgecolor=col, linewidth=1.4 if role != "base" else 0.9, hatch="///" if role == "main" else None, zorder=3 + i * 0.05)
+                patch: Any = Rectangle((s_v, yp - bar_height / 2.0), dur, bar_height, facecolor=to_rgba(col, 0.25 if role != "base" else 0.12), edgecolor=col, linewidth=1.4 if role != "base" else 0.9, hatch="///" if role == "main" else None, zorder=3 + i * 0.05)
             elif c.preset == "ml":
-                patch = Rectangle((s_v, yp - bar_height / 2.0), dur, bar_height, facecolor=to_rgba(col, 0.72 if role != "base" else 0.40), edgecolor=col, linewidth=1.4, zorder=3 + i * 0.05)
+                patch = ContinuousRoundedRect((s_v, yp - bar_height / 2.0), dur, bar_height, round_all=True, radius_pt=gantt_r if use_round_g else 0.0, role="gantt", facecolor=to_rgba(col, 0.72 if role != "base" else 0.40), edgecolor=col, linewidth=1.4, zorder=3 + i * 0.05)
             else:
-                patch = Rectangle((s_v, yp - bar_height / 2.0), dur, bar_height, facecolor=col, alpha=0.84 if role != "base" else 0.56, edgecolor="none", zorder=3 + i * 0.05)
+                patch = ContinuousRoundedRect((s_v, yp - bar_height / 2.0), dur, bar_height, round_all=True, radius_pt=gantt_r if use_round_g else 0.0, role="gantt", facecolor=col, alpha=0.86 if role != "base" else 0.56, edgecolor="none", zorder=3 + i * 0.05)
             ax.add_patch(patch)
 
             if label_pos == "below":
@@ -4204,7 +4120,7 @@ class Plots:
         for sp in ax.spines.values():
             sp.set_visible(False)
         ax.tick_params(axis="both", length=0)
-        ax.set_aspect("equal" if use_square else "auto", anchor="W")
+        ax.set_aspect("equal" if use_square else "auto", anchor="C")
         ax.set_xticklabels([str(col_n) for col_n in df_mat.columns], rotation=25, ha="right", color=c.TEXT, fontsize=8.8, fontfamily=c.FONT_AXIS)
         ax.set_yticklabels([str(row_n) for row_n in df_mat.index], rotation=0, color=c.TEXT, fontsize=8.8, fontfamily=c.FONT_AXIS)
         ax.set_xlabel("")
@@ -4342,7 +4258,7 @@ class Plots:
         cmap = c._palette_map(cats_s, main=main, second=second, auto_cycle=True, pos=pos, neg=neg)
         rects = _squarify_layout(vals_s, 0.0, 0.0, 1.0, 1.0)
         use_round = (c.preset != "blue") if rounded is None else bool(rounded)
-        r_size = 0.025 if radius is None else min(float(radius) / 360.0, 0.06)
+        tile_r_pt = min(float(radius) if radius is not None else min(c.radius * 0.7, 7.0), 10.0)
 
         for (rx, ry, rw, rh), cat, val in zip(rects, cats_s, vals_s):
             px, py = rx + pad * 0.5, ry + pad * 0.5
@@ -4351,18 +4267,14 @@ class Plots:
             role = c._color_role(col)
 
             if c.preset == "blue":
-                patch = FancyBboxPatch((px, py), pw, ph, boxstyle="square,pad=0.0", facecolor=to_rgba(col, 0.28 if role == "main" else (0.18 if role == "second" else 0.09)), edgecolor=col, linewidth=1.5 if role == "main" else 1.0, hatch="////" if role == "main" else None, zorder=3)
+                patch = Rectangle((px, py), pw, ph, facecolor=to_rgba(col, 0.28 if role == "main" else (0.18 if role == "second" else 0.09)), edgecolor=col, linewidth=1.5 if role == "main" else 1.0, hatch="////" if role == "main" else None, zorder=3)
                 txt_col = "#FFFFFF"
             elif c.preset == "ml":
-                r_eff = min(r_size, pw * 0.16, ph * 0.16) if use_round else 0.0
-                bs = f"round,pad=0.0,rounding_size={r_eff}" if r_eff > 0 else "square,pad=0.0"
-                patch = FancyBboxPatch((px, py), pw, ph, boxstyle=bs, facecolor=to_rgba(col, 0.72 if role != "base" else 0.36), edgecolor=col, linewidth=1.6 if role == "main" else 1.1, zorder=3)
+                patch = ContinuousRoundedRect((px, py), pw, ph, round_all=True, radius_pt=tile_r_pt if use_round else 0.0, role="tile", facecolor=to_rgba(col, 0.72 if role != "base" else 0.36), edgecolor=col, linewidth=1.6 if role == "main" else 1.1, zorder=3)
                 eff_rgb = tuple(to_rgb(col)[k] * 0.72 + to_rgb(c.BACK)[k] * 0.28 for k in range(3))
                 txt_col = contrast_text_color(eff_rgb, light="#F2EFE6", dark="#12151C")
             else:
-                r_eff = min(r_size, pw * 0.16, ph * 0.16) if use_round else 0.0
-                bs = f"round,pad=0.0,rounding_size={r_eff}" if r_eff > 0 else "square,pad=0.0"
-                patch = FancyBboxPatch((px, py), pw, ph, boxstyle=bs, facecolor=col, alpha=0.95 if role != "base" else 0.76, edgecolor="none", zorder=3)
+                patch = ContinuousRoundedRect((px, py), pw, ph, round_all=True, radius_pt=tile_r_pt if use_round else 0.0, role="tile", facecolor=col, alpha=0.95 if role != "base" else 0.76, edgecolor="none", zorder=3)
                 dark_ink_t = c.BACK if c.style.get("is_dark", False) else c.TEXT
                 txt_col = contrast_text_color(col, light="#FFFFFF", dark=dark_ink_t)
 
@@ -4661,5 +4573,12 @@ class Plots:
             radius=c.radius if radius is None else float(radius),
         )
         ax._ep_card_spec = spec
-        self._draw_metric_card(ax, **spec)
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_facecolor("none")
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        c.elements._mark_chrome_dirty(ax.figure)
         return ax
